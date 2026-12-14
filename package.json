@@ -1,0 +1,29 @@
+{
+  "name": "mon-frigo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build --base=./",
+    "test": "node --test tests/model.test.js",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-frigo 'node --test tests/rules.test.js'",
+    "test:mobile": "firebase emulators:exec --only auth,firestore --project demo-frigo 'node tests/mobile.cjs'",
+    "pages": "node scripts/pages.js",
+    "dev:local": "vite --mode localonly",
+    "test:dashboard": "node tests/dashboard.cjs"
+  },
+  "dependencies": {
+    "@fontsource-variable/manrope": "^5.3.2",
+    "@zxing/library": "^0.23.0",
+    "firebase": "^13.5.0",
+    "lucide": "^1.91.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^6.0.0",
+    "firebase-tools": "^15.39.0",
+    "playwright-core": "^1.66.0",
+    "prettier": "^3.10.3",
+    "vite": "^8.4.3"
+  }
+}

@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function member() {
+      let ids = get(/databases/$(database)/documents/private/household).data.uids;
+      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password'
+        && ids is list && ids.size() == 2 && ids[0] is string && ids[1] is string
+        && ids[0] != ids[1] && request.auth.uid in ids;
+    }
+    function validId(id) { return id.matches('[0-9a-f]{64}'); }
+    function named(d) {
+      return d.name is string && d.name.size() <= 120 && d.name.matches('.*[^\\s].*');
+    }
+    function product(d) {
+      return d.keys().hasOnly(['name','qty','code','zone','date','category','photo'])
+        && named(d) && d.qty is int && d.qty > 0 && d.qty <= 999999
+        && d.zone in ['Frigo','Congélateur','Placard']
+        && d.category in ['Autre','Fruits et légumes','Frais','Épicerie','Viande et poisson','Boissons']
+        && d.code is string && d.code.matches('([0-9]{8,14})?')
+        && d.date is string && d.date.matches('([0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01]))?')
+        && d.photo is string && d.photo.size() <= 512
+        && (d.photo == '' || d.photo.matches('https://images[.]openfoodfacts[.]org/images/products/[a-zA-Z0-9_./-]+[.]jpg'));
+    }
+    match /stock/{id} {
+      allow read: if member();
+      allow create, update: if member() && validId(id) && product(request.resource.data);
+      allow delete: if member();
+    }
+    match /courses/{id} {
+      allow read, delete: if member();
+      allow create, update: if member() && validId(id)
+        && request.resource.data.keys().hasOnly(['name','done'])
+        && named(request.resource.data) && request.resource.data.done is bool;
+    }
+    match /imports/{id} {
+      allow get: if member();
+      allow create: if member() && validId(id) && request.resource.data == {'done': true};
+    }
+  }
+}

@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#144d40" />
+    <title>Mon Frigo</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icon.svg" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <div class="brand">
+          <img src="./icon.svg" width="42" height="42" alt="" />Mon Frigo
+        </div>
+        <nav hidden>
+          <button data-tab="inventory">
+            <i data-lucide="layout-dashboard"></i>Stock
+          </button>
+          <button data-tab="shopping">
+            <i data-lucide="shopping-basket"></i>Courses <b id="todo"></b>
+          </button>
+          <button data-tab="recipes">
+            <i data-lucide="chef-hat"></i>Recettes
+          </button>
+        </nav>
+        <div class="status">
+          <small id="sync"></small
+          ><button aria-label="Déconnexion" id="logout" hidden>
+            <i data-lucide="log-out"></i>
+          </button>
+        </div>
+      </header>
+      <p id="msg" role="status"></p>
+      <form id="login" hidden>
+        <img src="./icon.svg" width="68" height="68" alt="" />
+        <h2>Bon retour !</h2>
+        <p>Retrouve le stock et les courses du foyer.</p>
+        <label
+          >Adresse e-mail<input
+            id="email"
+            type="email"
+            autocomplete="username"
+            required
+        /></label>
+        <label
+          >Mot de passe<input
+            id="password"
+            type="password"
+            autocomplete="current-password"
+            required
+        /></label>
+        <button>Se connecter</button>
+      </form>
+      <div id="home" hidden>
+        <div class="topline">
+          <div>
+            <small id="today"></small>
+            <h1 id="pageTitle">Mon stock</h1>
+          </div>
+          <div class="actions">
+            <button id="remove" class="outline">
+              <i data-lucide="scan-line"></i>Scanner pour retirer
+            </button>
+            <button id="add">
+              <i data-lucide="plus"></i>Ajouter<span> un produit</span>
+            </button>
+          </div>
+        </div>
+        <div id="sample" hidden>
+          Exemple interactif · Les changements sont temporaires.
+          <a href="./">Quitter</a>
+        </div>
+        <section id="migration" hidden>
+          <h3>Ancien stock sur cet appareil</h3>
+          <p id="details"></p>
+          <button id="migrate">Importer</button>
+        </section>
+
+        <section id="inventory">
+          <div class="dashboard">
+            <div class="hero">
+              <div class="stats">
+                <span class="overline">En réserve</span>
+                <h2>
+                  <span id="count"></span> <span id="units">articles</span>
+                </h2>
+                <div id="distribution"></div>
+                <div id="zones"></div>
+              </div>
+              <div class="stage">
+                <div id="model"></div>
+                <button id="expand"><i data-lucide="box"></i>Vue 3D</button>
+              </div>
+            </div>
+            <div class="card alerts">
+              <h2>
+                <i data-lucide="clock-3"></i> Dates à surveiller
+                <span id="urgent"></span>
+              </h2>
+              <div id="expiring"></div>
+              <button class="link" id="filterDate">
+                Voir les dates <i data-lucide="arrow-right"></i>
+              </button>
+            </div>
+          </div>
+          <div class="tools">
+            <h2>Inventaire <small id="numLots"></small></h2>
+            <label class="search"
+              ><i data-lucide="search"></i
+              ><input
+                id="search"
+                type="search"
+                aria-label="Rechercher"
+                placeholder="Rechercher un produit…"
+            /></label>
+          </div>
+          <div id="filters"></div>
+          <div id="list"></div>
+        </section>
+        <dialog id="viewer">
+          <div class="row">
+            <h2>Dans le frigo</h2>
+            <button class="light" id="close3d" aria-label="Fermer">
+              <i data-lucide="x"></i>
+            </button>
+          </div>
+          <div id="space"></div>
+          <small id="hint"
+            >Fais glisser pour tourner. Touche un produit pour le
+            modifier.</small
+          >
+          <div class="row">
+            <button id="previous" class="light" aria-label="Lots précédents">
+              <i data-lucide="chevron-left"></i>
+            </button>
+            <button id="door">Fermer la porte</button>
+            <button id="next" class="light" aria-label="Lots suivants">
+              <i data-lucide="chevron-right"></i>
+            </button>
+          </div>
+          <p id="page"></p>
+          <div id="shelves"></div>
+        </dialog>
+        <section id="shopping" hidden>
+          <h2 id="progress"></h2>
+          <progress id="checked"></progress>
+          <form id="buy" class="row">
+            <input
+              id="item"
+              required
+              maxlength="120"
+              placeholder="À acheter"
+              aria-label="À acheter"
+            /><button>Ajouter</button>
+          </form>
+          <div id="items"></div>
+        </section>
+        <section id="recipes" hidden>
+          <h2>Avec les produits disponibles</h2>
+          <label
+            ><input id="veggie" type="checkbox" /> Végétariennes
+            uniquement</label
+          >
+          <div id="ideas"></div>
+        </section>
+      </div>
+      <dialog id="editor">
+        <div class="row">
+          <h2 id="title"></h2>
+          <button id="close" class="light">Fermer</button>
+        </div>
+        <form id="form">
+          <label
+            >Code-barres (facultatif)<input
+              id="code"
+              inputmode="numeric"
+              pattern="[0-9]{8,14}"
+          /></label>
+          <div class="row">
+            <button type="button" id="scan">Scanner</button
+            ><button type="button" class="light" id="lookup">Identifier</button>
+          </div>
+          <video id="video" hidden playsinline muted></video
+          ><button type="button" id="stop" hidden>Arrêter la caméra</button>
+          <p id="feedback" role="status"></p>
+          <fieldset id="fields">
+            <label
+              >Produit<input
+                id="name"
+                required
+                maxlength="120"
+                pattern=".*\S.*"
+            /></label>
+            <div class="row">
+              <label
+                >Quantité<input
+                  id="qty"
+                  type="number"
+                  min="1"
+                  max="999999"
+                  value="1"
+                  required /></label
+              ><label
+                >Emplacement<select id="zone">
+                  <option>Frigo</option>
+                  <option>Congélateur</option>
+                  <option>Placard</option>
+                </select></label
+              >
+            </div>
+            <label
+              >Catégorie<select id="category">
+                <option>Autre</option>
+                <option>Fruits et légumes</option>
+                <option>Frais</option>
+                <option>Épicerie</option>
+                <option>Viande et poisson</option>
+                <option>Boissons</option>
+              </select></label
+            >
+            <label>Date de péremption<input id="date" type="date" /></label
+            ><button>Enregistrer</button>
+          </fieldset>
+        </form>
+        <small
+          >L’identification transmet le code à Open Food Facts. Photos ©
+          contributeurs Open Food Facts, CC BY-SA.</small
+        >
+      </dialog>
+    </main>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
