@@ -22,7 +22,7 @@ if (process.argv.includes("--local")) {
 }
 await build();
 const previous = existsSync(".pages-files")
-  ? readFileSync(".pages-files", "utf8").trim().split("\n")
+  ? readFileSync(".pages-files", "utf8").trim().split(/\r?\n/)
   : [];
 const assets = readdirSync("dist/assets");
 for (const name of previous) {

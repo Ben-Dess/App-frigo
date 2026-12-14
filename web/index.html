@@ -66,26 +66,29 @@
         /></label>
         <a href="?demo">Essayer avec des produits fictifs</a>
       </form>
-      <form id="login" hidden>
+      <section id="login" class="card" hidden>
         <img src="./icon.svg" width="68" height="68" alt="" />
         <h2>Bon retour !</h2>
         <p>Retrouve le stock et les courses du foyer.</p>
-        <label
-          >Adresse e-mail<input
-            id="email"
-            type="email"
-            autocomplete="username"
-            required
-        /></label>
-        <label
-          >Mot de passe<input
-            id="password"
-            type="password"
-            autocomplete="current-password"
-            required
-        /></label>
-        <button>Se connecter</button>
-      </form>
+        <button id="googleLogin" type="button">Continuer avec Google</button>
+      </section>
+      <section id="householdSetup" class="card" hidden>
+        <h1>Ton frigo</h1>
+        <button id="createHousehold" type="button">Créer mon frigo</button>
+        <form id="joinHousehold">
+          <label>
+            Code d’invitation
+            <input
+              id="inviteInput"
+              autocomplete="off"
+              spellcheck="false"
+              maxlength="32"
+              required
+            />
+          </label>
+          <button type="submit" class="outline">Rejoindre un frigo</button>
+        </form>
+      </section>
       <div id="home" hidden>
         <div class="topline">
           <div>
@@ -105,6 +108,20 @@
           Exemple interactif · Les changements sont temporaires.
           <a href="./">Quitter</a>
         </div>
+        <details id="sharing" class="card" hidden>
+          <summary>Partager mon frigo</summary>
+          <p id="sharingStatus" role="status"></p>
+          <button id="createInvite" type="button">Générer un code</button>
+          <label id="inviteLabel" hidden
+            >Code à partager<input id="inviteCode" readonly
+          /></label>
+          <button id="copyInvite" type="button" class="outline" hidden>
+            Copier le code
+          </button>
+          <button id="removeGuest" type="button" class="outline" hidden>
+            Retirer l’accès du membre
+          </button>
+        </details>
         <section id="migration" hidden>
           <h3>Ancien stock sur cet appareil</h3>
           <p id="details"></p>
@@ -116,6 +133,44 @@
           /></label>
           <button id="migrate">Importer</button>
         </section>
+        <details id="backupImport" class="card" hidden>
+          <summary>Importer une sauvegarde chiffrée</summary>
+          <form id="cloudRestore">
+            <label
+              >Fichier JSON<input
+                id="cloudBackupFile"
+                type="file"
+                accept=".json,application/json"
+                required
+            /></label>
+            <label
+              >Phrase secrète de la sauvegarde<input
+                id="cloudBackupSecret"
+                type="password"
+                autocomplete="off"
+                required
+            /></label>
+            <button type="submit">Importer dans le stock partagé</button>
+            <p id="cloudBackupStatus" role="status"></p>
+          </form>
+        </details>
+        <details id="backupExport" class="card" hidden>
+          <summary>Télécharger une sauvegarde chiffrée</summary>
+          <form id="cloudExport">
+            <label>
+              Phrase secrète de la sauvegarde (12 caractères minimum)
+              <input
+                id="cloudExportSecret"
+                type="password"
+                minlength="12"
+                autocomplete="new-password"
+                required
+              />
+            </label>
+            <button type="submit">Télécharger le fichier JSON</button>
+            <p id="cloudExportStatus" role="status"></p>
+          </form>
+        </details>
 
         <section id="inventory">
           <div class="dashboard">

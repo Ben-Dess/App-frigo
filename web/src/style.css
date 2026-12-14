@@ -615,7 +615,8 @@ progress {
   accent-color: var(--pine);
   margin-top: 12px;
 }
-#login {
+#login,
+#householdSetup {
   margin: 9vh auto;
   max-width: 440px;
 }
@@ -628,9 +629,30 @@ progress {
   margin-bottom: 20px;
 }
 #login button,
+#householdSetup button,
 fieldset button {
   width: 100%;
   margin-top: 10px;
+}
+#joinHousehold,
+#sharing label,
+#backupImport form,
+#backupExport form {
+  margin-top: 12px;
+}
+#sharing,
+#backupImport,
+#backupExport {
+  margin: 12px 0;
+}
+#sharing summary,
+#backupImport summary,
+#backupExport summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+#sharing button {
+  margin-top: 8px;
 }
 form label input,
 select {

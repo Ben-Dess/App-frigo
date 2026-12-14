@@ -1,4 +1,4 @@
-import { openVault, currentVault } from "./vault.js";
+import { openVault, currentVault, readBackup } from "./vault.js";
 import { clean, lot, legacy } from "./model.js";
 
 const stockKey = "frigo-v1",
@@ -50,6 +50,9 @@ export async function readImport(secret) {
   if (currentVault() === null) return readLocal();
   const vault = await openVault(secret, null);
   return validate(vault.data);
+}
+export async function readBackupImport(secret, file) {
+  return validate(await readBackup(secret, await file.text()));
 }
 function examples() {
   const date = (d) => {

@@ -1,15 +1,20 @@
 import "@fontsource-variable/manrope/index.css";
 import { dashboard, draw, badge, foodIcon } from "./dashboard.js";
 import { lockScreen } from "./lock.js";
-import { currentVault } from "./vault.js";
-import { localStore, readLocal, readImport } from "./local.js";
+import { currentVault, downloadBackup, makeBackup } from "./vault.js";
+import {
+  localStore,
+  readLocal,
+  readImport,
+  readBackupImport,
+} from "./local.js";
 const sample = new URLSearchParams(location.search).has("demo");
 const local =
   sample ||
   (import.meta.env.VITE_LOCAL_ONLY === "true" &&
     import.meta.env.VITE_DEMO !== "true" &&
     !import.meta.env.VITE_FIREBASE_CONFIG);
-let store;
+let store, firebaseStore;
 import { clean, days, meals } from "./model.js";
 import { editor } from "./scanner.js";
 
@@ -239,8 +244,78 @@ $("cook").onclick = () => {
   render();
 };
 for (const id of ["search", "veggie", "rescue"]) $(id).oninput = render;
-function migration() {
-  const key = "imported-" + auth.app.options.projectId;
+async function importRows([products, localCourses], token) {
+  for (const { id, ...product } of products) {
+    if (token !== session) return false;
+    await store.save(product, null, true);
+  }
+  for (const { name, done } of localCourses) {
+    if (token !== session) return false;
+    await store.shopping(name, done, false, true);
+  }
+  return token === session;
+}
+function enableBackupImport() {
+  $("backupImport").hidden = false;
+  $("cloudRestore").onsubmit = (event) => {
+    event.preventDefault();
+    write(async () => {
+      const token = session;
+      const status = $("cloudBackupStatus");
+      const secret = $("cloudBackupSecret").value;
+      const file = $("cloudBackupFile").files[0];
+      status.textContent = "";
+      let data;
+      try {
+        data = await readBackupImport(secret, file);
+      } catch {
+        if (token === session)
+          status.textContent =
+            "Sauvegarde illisible. Vérifie le fichier et sa phrase secrète.";
+        return;
+      } finally {
+        if (token === session) $("cloudBackupSecret").value = "";
+      }
+      if (await importRows(data, token)) {
+        $("cloudRestore").reset();
+        status.textContent = "Sauvegarde importée dans le stock partagé.";
+      }
+    });
+  };
+}
+function enableBackupExport() {
+  $("backupExport").hidden = false;
+  $("cloudExport").onsubmit = async (event) => {
+    event.preventDefault();
+    const token = session;
+    const field = $("cloudExportSecret");
+    const status = $("cloudExportStatus");
+    const submit = $("cloudExport").querySelector("button");
+    const secret = field.value;
+    if (secret.trim().length < 12) {
+      status.textContent =
+        "Choisis une phrase secrète de 12 caractères minimum.";
+      return;
+    }
+    field.value = "";
+    submit.disabled = true;
+    status.textContent = "Chiffrement de la sauvegarde…";
+    try {
+      const payload = await makeBackup(secret, [stock, courses]);
+      if (token !== session) return;
+      downloadBackup(payload);
+      status.textContent =
+        "Sauvegarde téléchargée. Conserve sa phrase secrète séparément.";
+    } catch {
+      if (token === session)
+        status.textContent = "Sauvegarde impossible. Réessaie.";
+    } finally {
+      if (token === session) submit.disabled = false;
+    }
+  };
+}
+function migration(householdId) {
+  const key = "imported-" + auth.app.options.projectId + "-" + householdId;
   try {
     const locked = currentVault() !== null;
     if (
@@ -257,16 +332,7 @@ function migration() {
         const token = session;
         const password = $("importSecret").value;
         $("importSecret").value = "";
-        const [products, localCourses] = await readImport(password);
-        for (const p of products) {
-          if (token !== session) return;
-          const { id, ...product } = p;
-          await store.save(product, null, true);
-        }
-        for (const c of localCourses) {
-          if (token !== session) return;
-          await store.shopping(c.name, c.done, false, true);
-        }
+        if (!(await importRows(await readImport(password), token))) return;
         localStorage.setItem(key, "1");
         $("migration").hidden = true;
       });
@@ -288,19 +354,85 @@ function reset() {
   $("search").value = "";
   $("rescue").checked = $("veggie").checked = false;
   $("migrate").onclick = null;
+  $("backupImport").hidden = true;
+  $("backupImport").open = false;
+  $("cloudRestore").onsubmit = null;
+  $("cloudRestore").reset();
+  $("cloudBackupStatus").textContent = "";
+  $("backupExport").hidden = true;
+  $("backupExport").open = false;
+  $("cloudExport").onsubmit = null;
+  $("cloudExport").reset();
+  $("cloudExport").querySelector("button").disabled = false;
+  $("cloudExportStatus").textContent = "";
   $("importSecret").value = "";
   $("details").textContent = "";
   $("buy").reset();
-  $("login").reset();
+  $("householdSetup").hidden = true;
+  $("joinHousehold").reset();
+  $("joinHousehold").onsubmit = null;
+  $("createHousehold").onclick = null;
+  $("sharing").hidden = true;
+  $("sharing").open = false;
+  $("sharingStatus").textContent = "";
+  $("inviteCode").value = "";
+  $("createInvite").onclick =
+    $("copyInvite").onclick =
+    $("removeGuest").onclick =
+      null;
   render();
 }
-function connect(user, signOut) {
+async function connect(user, signOut) {
   reset();
   $("login").hidden = !!user;
   $("logout").hidden = !user;
   if (!user) return;
   msg("Vérification de l’accès…");
   const token = session;
+  let household;
+  try {
+    household = await firebaseStore.findHousehold(user.uid);
+  } catch {
+    if (token === session)
+      msg(
+        "Impossible de retrouver ton frigo. Vérifie la connexion puis recharge la page.",
+      );
+    return;
+  }
+  if (token !== session) return;
+  if (!household) {
+    msg("");
+    $("householdSetup").hidden = false;
+    let choosing = false;
+    const choose = async (action, failure) => {
+      if (choosing) return;
+      choosing = true;
+      msg("Connexion au frigo…");
+      try {
+        await action();
+        if (token === session) await connect(user, signOut);
+      } catch {
+        if (token === session) msg(failure);
+      } finally {
+        choosing = false;
+      }
+    };
+    $("createHousehold").onclick = () =>
+      choose(
+        () => firebaseStore.createHousehold(user.uid),
+        "Impossible de créer le frigo. Vérifie la connexion puis recharge la page.",
+      );
+    $("joinHousehold").onsubmit = (event) => {
+      event.preventDefault();
+      const code = $("inviteInput").value;
+      choose(
+        () => firebaseStore.joinHousehold(user.uid, code),
+        "Invitation invalide, utilisée ou expirée. Vérifie le code et la connexion.",
+      );
+    };
+    return;
+  }
+  store = firebaseStore.inventoryStore(household.id);
   const ready = new Set();
   let shown = false;
   function fail(e) {
@@ -319,9 +451,13 @@ function connect(user, signOut) {
       (rows, cached) => {
         if (token !== session) return;
         if (cached) {
-          $("sync").textContent = "Connexion en attente";
+          ready.delete(path);
+          $("sync").textContent = navigator.onLine
+            ? "Connexion en attente"
+            : "Hors ligne · lecture seule";
           return;
-        } else ready.add(path);
+        }
+        ready.add(path);
         if (path === "stock") stock = rows;
         else courses = rows;
         if (ready.size === 2) {
@@ -329,16 +465,54 @@ function connect(user, signOut) {
             shown = true;
             msg("");
             tab("inventory");
-            migration();
+            migration(household.id);
+            enableBackupImport();
+            enableBackupExport();
             $("home").hidden = false;
           }
-          if (!cached) $("sync").textContent = "Stock partagé · synchronisé";
-          render();
+          $("sync").textContent = "Stock partagé · synchronisé";
         }
+        if (shown) render();
       },
       fail,
     ),
   );
+  if (household.owner) {
+    $("sharing").hidden = false;
+    subscriptions.push(
+      firebaseStore.watchHousehold(
+        user.uid,
+        (state) => {
+          if (token !== session || !state) return;
+          $("sharingStatus").textContent = state.guestUid
+            ? "Ton frigo est partagé avec un membre."
+            : "Envoie le code à la personne que tu veux inviter. Il est valable 23 heures et utilisable une seule fois.";
+          $("inviteCode").value = state.inviteCode || "";
+          $("inviteLabel").hidden = $("copyInvite").hidden = !state.inviteCode;
+          $("createInvite").hidden = !!state.guestUid;
+          $("createInvite").textContent = state.inviteCode
+            ? "Générer un nouveau code"
+            : "Générer un code";
+          $("removeGuest").hidden = !state.guestUid;
+        },
+        fail,
+      ),
+    );
+    $("createInvite").onclick = () =>
+      write(() => firebaseStore.createInvitation(user.uid));
+    $("copyInvite").onclick = async () => {
+      try {
+        await navigator.clipboard.writeText($("inviteCode").value);
+        if (token === session) $("sharingStatus").textContent = "Code copié.";
+      } catch {
+        if (token === session) $("inviteCode").select();
+      }
+    };
+    $("removeGuest").onclick = () => {
+      if (confirm("Retirer l’accès de l’autre membre à ce frigo ?"))
+        write(() => firebaseStore.removeGuest(user.uid));
+    };
+  }
 }
 window.addEventListener("offline", () => {
   if (local) return;
@@ -371,24 +545,27 @@ async function boot() {
       else lockScreen($, begin);
       return;
     }
-    const { onAuthStateChanged, signInWithEmailAndPassword, signOut } =
+    const { onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut } =
       await import("firebase/auth");
-    store = await import("./db.js");
-    auth = store.start();
+    firebaseStore = await import("./db.js");
+    auth = firebaseStore.start();
     onAuthStateChanged(auth, (user) => connect(user, signOut));
-    $("login").onsubmit = async (e) => {
-      e.preventDefault();
+    $("googleLogin").onclick = async () => {
+      const button = $("googleLogin");
+      button.disabled = true;
       msg("Connexion…");
       try {
-        await signInWithEmailAndPassword(
-          auth,
-          $("email").value.trim(),
-          $("password").value,
+        const provider = new GoogleAuthProvider();
+        provider.setCustomParameters({ prompt: "select_account" });
+        await signInWithPopup(auth, provider);
+      } catch (error) {
+        msg(
+          error.code === "auth/popup-blocked"
+            ? "Autorise les fenêtres de connexion pour ce site, puis réessaie."
+            : "Connexion Google interrompue. Réessaie depuis ton navigateur.",
         );
-      } catch {
-        msg("Connexion impossible. Vérifie tes identifiants et le réseau.");
       } finally {
-        $("password").value = "";
+        button.disabled = false;
       }
     };
     $("logout").onclick = async () => {

@@ -8,26 +8,41 @@ import {
 import {
   getDocs,
   getDoc,
+  getDocFromServer,
   setDoc,
   deleteDoc,
   doc,
   collection,
+  collectionGroup,
+  Timestamp,
   updateDoc,
+  writeBatch,
 } from "firebase/firestore";
+
 const env = await initializeTestEnvironment({
   projectId: "demo-frigo",
   firestore: { rules: readFileSync("firestore.rules", "utf8") },
 });
 after(() => env.cleanup());
-const user = (uid, provider = "password") =>
+
+const user = (uid, provider = "google.com", verified = true) =>
   env
-    .authenticatedContext(uid, { firebase: { sign_in_provider: provider } })
+    .authenticatedContext(uid, {
+      email_verified: verified,
+      firebase: { sign_in_provider: provider },
+    })
     .firestore();
-const a = user("alice"),
-  b = user("bob");
-const id = "a".repeat(64),
-  path = "stock/" + id;
-const p = {
+const anonymous = env.unauthenticatedContext().firestore();
+const owner = user("alice"),
+  guest = user("bob"),
+  other = user("eve");
+const id = "a".repeat(64);
+const household = (uid) => `households/${uid}`;
+const membership = (uid) => `memberships/${uid}`;
+const invitation = (code) => `invitations/${code}`;
+const item = (uid, path) => `${household(uid)}/${path}/${id}`;
+const empty = { guestUid: null, inviteCode: null };
+const product = {
   name: "Lait",
   qty: 1,
   category: "Frais",
@@ -36,48 +51,82 @@ const p = {
   date: "",
   zone: "Frigo",
 };
-const members = "private/household";
-const setup = (uids) =>
-  env.withSecurityRulesDisabled((ctx) =>
-    setDoc(doc(ctx.firestore(), members), { uids }),
+const course = { name: "Pain", done: false };
+const receipt = { done: true };
+
+function invite(
+  db,
+  householdId,
+  code,
+  previous,
+  expires = Date.now() + 60 * 60 * 1000,
+) {
+  const batch = writeBatch(db);
+  if (previous) batch.delete(doc(db, invitation(previous)));
+  batch.update(doc(db, household(householdId)), { inviteCode: code });
+  batch.set(doc(db, invitation(code)), {
+    householdId,
+    expiresAt: Timestamp.fromMillis(expires),
+  });
+  return batch.commit();
+}
+
+function join(db, uid, householdId, code, alsoCreate = false) {
+  const batch = writeBatch(db);
+  if (alsoCreate) batch.set(doc(db, household(uid)), empty);
+  batch.set(doc(db, membership(uid)), { householdId, inviteCode: code });
+  batch.update(doc(db, household(householdId)), {
+    guestUid: uid,
+    inviteCode: null,
+  });
+  return batch.commit();
+}
+
+test("un foyer isole son stock, ses courses et ses imports", async () => {
+  await env.clearFirestore();
+  await assertSucceeds(getDoc(doc(owner, household("alice"))));
+  await assertSucceeds(getDoc(doc(owner, membership("alice"))));
+  await assertFails(getDoc(doc(guest, household("alice"))));
+  await assertFails(setDoc(doc(guest, household("alice")), empty));
+  await assertFails(
+    setDoc(doc(owner, household("alice")), { ...empty, guestUid: "bob" }),
   );
-test("deux UID uniquement", async () => {
-  for (const ids of [["alice", ""], ["alice", "alice"], ["alice"], []]) {
-    await setup(ids);
-    await assertFails(getDoc(doc(a, path)));
-  }
-  await setup(["alice", "bob", "eve"]);
-  await assertFails(getDoc(doc(a, path)));
-  await setup(["alice", "bob"]);
-  for (const db of [
-    env.unauthenticatedContext().firestore(),
-    user("eve"),
-    user("alice", "anonymous"),
+  await assertFails(setDoc(doc(owner, item("alice", "stock")), product));
+  await assertSucceeds(setDoc(doc(owner, household("alice")), empty));
+  await assertSucceeds(setDoc(doc(other, household("eve")), empty));
+
+  for (const [path, data] of [
+    ["stock", product],
+    ["courses", course],
+    ["imports", receipt],
   ]) {
-    for (const key of ["stock", "courses", "imports"]) {
-      const ref = doc(db, key, id);
+    await assertSucceeds(setDoc(doc(owner, item("alice", path)), data));
+    await assertSucceeds(getDoc(doc(owner, item("alice", path))));
+    for (const db of [
+      anonymous,
+      guest,
+      other,
+      user("alice", "password"),
+      user("alice", "google.com", false),
+    ]) {
+      const ref = doc(db, item("alice", path));
       await assertFails(getDoc(ref));
-      await assertFails(getDocs(collection(db, key)));
-      await assertFails(
-        setDoc(
-          ref,
-          key === "stock"
-            ? p
-            : key === "courses"
-              ? { name: "Pain", done: false }
-              : { done: true },
-        ),
-      );
+      await assertFails(setDoc(ref, data));
       await assertFails(deleteDoc(ref));
     }
+    await assertSucceeds(setDoc(doc(other, item("eve", path)), data));
   }
-  await assertFails(setDoc(doc(a, members), { uids: ["alice", "eve"] }));
-  await assertFails(getDoc(doc(a, members)));
-  await assertFails(getDoc(doc(a, "other/x")));
-  await assertSucceeds(setDoc(doc(a, path), p));
-  await assertSucceeds(getDocs(collection(b, "stock")));
-  await assertSucceeds(updateDoc(doc(b, path), { qty: 2 }));
-  for (const patch of [
+  await assertSucceeds(getDocs(collection(owner, "households/alice/stock")));
+  await assertFails(getDocs(collection(other, "households/alice/stock")));
+  await assertFails(getDocs(collection(owner, "households/alice/imports")));
+  await assertFails(getDocs(collectionGroup(owner, "stock")));
+  await assertFails(getDocs(collection(owner, "households")));
+  await assertFails(getDocs(collection(guest, "memberships")));
+  await assertFails(getDoc(doc(owner, "private/household")));
+  await assertFails(setDoc(doc(owner, `stock/${id}`), product));
+
+  const stock = doc(owner, item("alice", "stock"));
+  for (const change of [
     { qty: 0 },
     { qty: 1.5 },
     { name: "  " },
@@ -85,14 +134,105 @@ test("deux UID uniquement", async () => {
     { extra: true },
     { photo: "https://example.org/a.jpg" },
   ])
-    await assertFails(updateDoc(doc(a, path), patch));
-  await assertSucceeds(deleteDoc(doc(a, path)));
-  await assertSucceeds(
-    setDoc(doc(a, "courses", id), { name: "Pain", done: false }),
+    await assertFails(updateDoc(stock, change));
+  await assertFails(
+    updateDoc(doc(owner, item("alice", "courses")), { done: 1 }),
   );
-  await assertSucceeds(getDocs(collection(b, "courses")));
-  await assertFails(updateDoc(doc(b, "courses", id), { done: 1 }));
-  await assertSucceeds(deleteDoc(doc(b, "courses", id)));
-  await assertSucceeds(setDoc(doc(a, "imports", id), { done: true }));
-  await assertFails(deleteDoc(doc(a, "imports", id)));
+  await assertFails(deleteDoc(doc(owner, item("alice", "imports"))));
+  await assertSucceeds(deleteDoc(stock));
+});
+
+test("invitation privée, temporaire et consommée une seule fois", async () => {
+  await env.clearFirestore();
+  const first = "a".repeat(32),
+    second = "b".repeat(32),
+    invalid = "c".repeat(32);
+  const expiredCode = "d".repeat(32);
+  await env.withSecurityRulesDisabled(async (admin) => {
+    const db = admin.firestore();
+    const batch = writeBatch(db);
+    batch.set(doc(db, household("alice")), {
+      ...empty,
+      inviteCode: expiredCode,
+    });
+    batch.set(doc(db, invitation(expiredCode)), {
+      householdId: "alice",
+      expiresAt: Timestamp.fromMillis(0),
+    });
+    await batch.commit();
+  });
+  await assertSucceeds(setDoc(doc(other, household("eve")), empty));
+  await assertFails(getDocFromServer(doc(guest, invitation(expiredCode))));
+  await assertFails(join(guest, "bob", "alice", expiredCode));
+  await assertFails(
+    invite(owner, "alice", invalid, expiredCode, Date.now() - 1000),
+  );
+  await assertFails(
+    invite(
+      owner,
+      "alice",
+      invalid,
+      expiredCode,
+      Date.now() + 25 * 60 * 60 * 1000,
+    ),
+  );
+  await assertFails(
+    updateDoc(doc(owner, household("alice")), { inviteCode: first }),
+  );
+  await assertSucceeds(invite(owner, "alice", first, expiredCode));
+  await assertSucceeds(getDoc(doc(guest, invitation(first))));
+  await assertFails(getDoc(doc(anonymous, invitation(first))));
+  await assertFails(getDocs(collection(guest, "invitations")));
+  await assertFails(
+    updateDoc(doc(owner, household("alice")), {
+      guestUid: "bob",
+      inviteCode: null,
+    }),
+  );
+  await assertFails(
+    setDoc(doc(guest, membership("bob")), {
+      householdId: "alice",
+      inviteCode: first,
+    }),
+  );
+
+  await assertSucceeds(invite(owner, "alice", second, first));
+  await assertFails(getDoc(doc(guest, invitation(first))));
+  await assertFails(join(guest, "bob", "alice", first));
+  await assertFails(join(other, "eve", "alice", second));
+  await assertFails(join(guest, "bob", "alice", second, true));
+
+  const outcomes = await Promise.allSettled([
+    join(guest, "bob", "alice", second),
+    join(user("carol"), "carol", "alice", second),
+  ]);
+  const [winner] = outcomes.flatMap((outcome, index) =>
+    outcome.status === "fulfilled" ? [index === 0 ? "bob" : "carol"] : [],
+  );
+  if (outcomes.filter(({ status }) => status === "fulfilled").length !== 1) {
+    throw new Error("Un seul invité doit pouvoir utiliser ce code.");
+  }
+  const member = user(winner);
+  await assertSucceeds(getDoc(doc(member, household("alice"))));
+  await assertSucceeds(getDoc(doc(member, membership(winner))));
+  await assertFails(getDoc(doc(other, membership(winner))));
+  await assertFails(getDoc(doc(guest, invitation(second))));
+  await assertFails(getDocs(collection(member, "households/eve/stock")));
+  await assertFails(setDoc(doc(member, household(winner)), empty));
+  await assertSucceeds(setDoc(doc(member, item("alice", "stock")), product));
+  await assertSucceeds(
+    updateDoc(doc(owner, item("alice", "stock")), { qty: 2 }),
+  );
+
+  await assertFails(
+    updateDoc(doc(owner, household("alice")), { guestUid: null }),
+  );
+  await assertFails(deleteDoc(doc(owner, membership(winner))));
+  const removal = writeBatch(owner);
+  removal.update(doc(owner, household("alice")), { guestUid: null });
+  removal.delete(doc(owner, membership(winner)));
+  await assertSucceeds(removal.commit());
+  await assertFails(getDoc(doc(member, item("alice", "stock"))));
+  await assertFails(join(member, winner, "alice", second));
+  await assertSucceeds(setDoc(doc(member, household(winner)), empty));
 });

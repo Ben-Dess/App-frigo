@@ -50,16 +50,30 @@ async function decrypt(key, record) {
   );
   return JSON.parse(new TextDecoder().decode(bytes));
 }
+async function openRecord(secret, source) {
+  const record = JSON.parse(source);
+  if (!record || record.version !== 1) throw Error();
+  const salt = decode(record.salt);
+  if (salt.length !== 16) throw Error();
+  const key = await derive(secret, salt);
+  return { salt, key, data: await decrypt(key, record) };
+}
+export async function readBackup(secret, source) {
+  return (await openRecord(secret, source)).data;
+}
+export async function makeBackup(secret, data) {
+  const salt = random(16);
+  return encrypt(await derive(secret, salt), salt, data);
+}
 export async function openVault(secret, initial, backup = null) {
   let previous = currentVault();
   if (backup !== null && previous !== null) throw Error("conflict");
   const source = previous ?? backup;
-  const record = source !== null ? JSON.parse(source) : null;
-  if (source !== null && !record) throw Error();
-  const salt = record ? decode(record.salt) : random(16);
-  if (salt.length !== 16) throw Error();
-  const key = await derive(secret, salt);
-  const data = record ? await decrypt(key, record) : initial;
+  const newSalt = source === null ? random(16) : null;
+  const { salt, key, data } =
+    source === null
+      ? { salt: newSalt, key: await derive(secret, newSalt), data: initial }
+      : await openRecord(secret, source);
   if (!data) throw Error();
   async function save(next) {
     const payload = await encrypt(key, salt, next);
@@ -81,6 +95,9 @@ export async function openVault(secret, initial, backup = null) {
 export function backupVault() {
   const payload = currentVault();
   if (!payload) return;
+  downloadBackup(payload);
+}
+export function downloadBackup(payload) {
   const link = document.createElement("a");
   link.href = URL.createObjectURL(
     new Blob([payload], { type: "application/json" }),

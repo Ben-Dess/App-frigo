@@ -1,18 +1,79 @@
 rules_version = '2';
+// households/{ownerUid}: guestUid (UID or null), inviteCode (32 lowercase hex or null).
+// memberships/{guestUid}: householdId (owner UID), inviteCode (redeemed code).
+// invitations/{code}: householdId (owner UID), expiresAt (timestamp).
+// Household subcollections: stock (product fields), courses (name and done),
+// imports (done: true). All three use a 64-digit lowercase hex ID.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function member() {
-      let ids = get(/databases/$(database)/documents/private/household).data.uids;
-      return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password'
-        && ids is list && ids.size() == 2 && ids[0] is string && ids[1] is string
-        && ids[0].size() > 0 && ids[1].size() > 0 && ids[0] != ids[1] && request.auth.uid in ids;
+    function verifiedGoogle() {
+      return request.auth != null && request.auth.token.email_verified == true
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+    function householdPath(id) {
+      return /databases/$(database)/documents/households/$(id);
+    }
+    function membershipPath(uid) {
+      return /databases/$(database)/documents/memberships/$(uid);
+    }
+    function invitationPath(code) {
+      return /databases/$(database)/documents/invitations/$(code);
+    }
+    function validUid(uid) { return uid is string && uid.matches('[a-zA-Z0-9_-]{1,128}'); }
+    function validCode(code) { return code is string && code.matches('[0-9a-f]{32}'); }
+    function validHousehold(data, owner) {
+      return data.keys().hasOnly(['guestUid', 'inviteCode'])
+        && (data.guestUid == null || (validUid(data.guestUid) && data.guestUid != owner))
+        && (data.inviteCode == null || (data.guestUid == null && validCode(data.inviteCode)));
+    }
+    function validMembership(data, guest) {
+      return data.keys().hasOnly(['householdId', 'inviteCode'])
+        && validUid(data.householdId) && data.householdId != guest
+        && validCode(data.inviteCode);
+    }
+    function validInvitation(data) {
+      return data.keys().hasOnly(['householdId', 'expiresAt'])
+        && validUid(data.householdId) && data.expiresAt is timestamp
+        && data.expiresAt > request.time
+        && data.expiresAt <= request.time + duration.value(24, 'h');
+    }
+    function member(owner) {
+      return verifiedGoogle()
+        && (request.auth.uid == owner
+          ? exists(householdPath(owner))
+          : get(householdPath(owner)).data.guestUid == request.auth.uid);
+    }
+    function activeInvitation(data, code) {
+      let household = get(householdPath(data.householdId)).data;
+      return validInvitation(data) && household.guestUid == null && household.inviteCode == code;
+    }
+    function changeInvitation(owner, before, after) {
+      return before.guestUid == null && after.guestUid == null
+        && (before.inviteCode == null || !existsAfter(invitationPath(before.inviteCode)))
+        && (after.inviteCode == null
+          || (!exists(invitationPath(after.inviteCode))
+            && getAfter(invitationPath(after.inviteCode)).data.householdId == owner));
+    }
+    function removeGuest(before, after) {
+      return before.guestUid != null && after.guestUid == null && after.inviteCode == null
+        && !existsAfter(membershipPath(before.guestUid));
+    }
+    function admitGuest(owner, before, after) {
+      let guest = request.auth.uid;
+      return before.guestUid == null && validCode(before.inviteCode)
+        && after.guestUid == guest && after.inviteCode == null
+        && !exists(membershipPath(guest))
+        && getAfter(membershipPath(guest)).data == {
+          'householdId': owner, 'inviteCode': before.inviteCode
+        };
     }
     function validId(id) { return id.matches('[0-9a-f]{64}'); }
     function named(d) {
       return d.name is string && d.name.size() <= 120 && d.name.matches('.*[^\\s].*');
     }
     function product(d) {
-      return d.keys().hasOnly(['name','qty','code','zone','date','category','photo'])
+      let fields = ['name','qty','code','zone','date','category','photo'];
+      return d.keys().hasAll(fields) && d.keys().hasOnly(fields)
         && named(d) && d.qty is int && d.qty > 0 && d.qty <= 999999
         && d.zone in ['Frigo','Congélateur','Placard']
         && d.category in ['Autre','Fruits et légumes','Frais','Épicerie','Viande et poisson','Boissons']
@@ -21,20 +82,60 @@ service cloud.firestore {
         && d.photo is string && d.photo.size() <= 512
         && (d.photo == '' || d.photo.matches('https://images[.]openfoodfacts[.]org/images/products/[a-zA-Z0-9_./-]+[.]jpg'));
     }
-    match /stock/{id} {
-      allow read: if member();
-      allow create, update: if member() && validId(id) && product(request.resource.data);
-      allow delete: if member();
+    function shoppingItem(data) {
+      return data.keys().hasOnly(['name','done'])
+        && named(data) && data.done is bool;
     }
-    match /courses/{id} {
-      allow read, delete: if member();
-      allow create, update: if member() && validId(id)
-        && request.resource.data.keys().hasOnly(['name','done'])
-        && named(request.resource.data) && request.resource.data.done is bool;
+
+    match /households/{owner} {
+      allow get: if verifiedGoogle()
+        && (request.auth.uid == owner || resource.data.guestUid == request.auth.uid);
+      allow create: if verifiedGoogle() && request.auth.uid == owner && validUid(owner)
+        && validHousehold(request.resource.data, owner)
+        && request.resource.data.guestUid == null && request.resource.data.inviteCode == null
+        && !existsAfter(membershipPath(owner));
+      allow update: if verifiedGoogle() && validHousehold(request.resource.data, owner)
+        && (request.auth.uid == owner
+          ? (changeInvitation(owner, resource.data, request.resource.data)
+            || removeGuest(resource.data, request.resource.data))
+          : admitGuest(owner, resource.data, request.resource.data));
+
+      match /stock/{id} {
+        allow read: if member(owner);
+        allow create, update: if member(owner) && validId(id) && product(request.resource.data);
+        allow delete: if member(owner);
+      }
+      match /courses/{id} {
+        allow read, delete: if member(owner);
+        allow create, update: if member(owner) && validId(id) && shoppingItem(request.resource.data);
+      }
+      match /imports/{id} {
+        allow get: if member(owner);
+        allow create: if member(owner) && validId(id) && request.resource.data == {'done': true};
+      }
     }
-    match /imports/{id} {
-      allow get: if member();
-      allow create: if member() && validId(id) && request.resource.data == {'done': true};
+
+    match /memberships/{guest} {
+      allow get: if verifiedGoogle() && request.auth.uid == guest;
+      allow create: if verifiedGoogle() && request.auth.uid == guest
+        && validMembership(request.resource.data, guest) && !existsAfter(householdPath(guest))
+        && activeInvitation(get(invitationPath(request.resource.data.inviteCode)).data,
+          request.resource.data.inviteCode)
+        && get(invitationPath(request.resource.data.inviteCode)).data.householdId
+          == request.resource.data.householdId
+        && getAfter(householdPath(request.resource.data.householdId)).data.guestUid == guest;
+      allow delete: if verifiedGoogle() && request.auth.uid == resource.data.householdId
+        && get(householdPath(request.auth.uid)).data.guestUid == guest
+        && getAfter(householdPath(request.auth.uid)).data.guestUid == null;
+    }
+
+    match /invitations/{code} {
+      allow get: if verifiedGoogle() && validCode(code) && activeInvitation(resource.data, code);
+      allow create: if verifiedGoogle() && validCode(code) && validInvitation(request.resource.data)
+        && request.auth.uid == request.resource.data.householdId
+        && getAfter(householdPath(request.auth.uid)).data.inviteCode == code;
+      allow delete: if verifiedGoogle() && request.auth.uid == resource.data.householdId
+        && getAfter(householdPath(request.auth.uid)).data.inviteCode != code;
     }
   }
 }

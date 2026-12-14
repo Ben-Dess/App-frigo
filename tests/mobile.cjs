@@ -8,52 +8,22 @@ const assert = require("node:assert");
   });
   await server.listen();
   try {
-    const password = crypto.randomUUID();
-    const users = [];
-    for (const n of [1, 2, 3]) {
-      const email = crypto.randomUUID() + "@example.com";
-      const r = await fetch(
-        "http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo",
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
-        },
-      );
-      const { localId } = await r.json();
-      assert(localId);
-      users.push({ email, localId });
-    }
-    const res = await fetch(
-      "http://127.0.0.1:18765/v1/projects/demo-frigo/databases/(default)/documents/private/household",
-      {
-        method: "PATCH",
-        headers: {
-          Authorization: "Bearer owner",
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          fields: {
-            uids: {
-              arrayValue: {
-                values: users
-                  .slice(0, 2)
-                  .map((u) => ({ stringValue: u.localId })),
-              },
-            },
-          },
-        }),
-      },
+    const users = ["owner", "guest", "neighbor"].map(
+      (role) => `${role}-${crypto.randomUUID()}@example.com`,
     );
-    assert(res.ok);
     const browser = await chromium.launch({
       executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
     });
     try {
-      async function login(i) {
+      async function login(i, returning = false) {
         const p = await browser.newPage({
           viewport: { width: 375, height: 812 },
         });
+        await p
+          .context()
+          .route(/^https?:\/\/(?!localhost[:/]|127\.0\.0\.1[:/]|apis\.google\.com\/|www\.gstatic\.com\/)/, (route) =>
+            route.abort(),
+          );
         p.on("pageerror", (e) => console.log(e.message));
 
         p.setDefaultTimeout(15000);
@@ -67,29 +37,156 @@ const assert = require("node:assert");
               ]),
             ),
           );
-        await p.fill("#email", users[i].email);
-        await p.fill("#password", password);
-        await p.click("#login button");
-        if (i === 2) {
-          await p.getByText(/Accès refusé/).waitFor();
-          return;
-        }
-        await p.waitForSelector("#home").catch(async (e) => {
+        const [popup] = await Promise.all([
+          p.waitForEvent("popup"),
+          p.click("#googleLogin"),
+        ]).catch(async (error) => {
           console.log(await p.locator("body").innerText());
-          throw e;
+          throw error;
         });
+        await popup.waitForURL(
+          /^http:\/\/127\.0\.0\.1:9099\/emulator\/auth\/handler/,
+        );
+        if (returning) {
+          await popup
+            .locator(".js-reuse-account")
+            .filter({ hasText: users[i] })
+            .click();
+        } else {
+          await popup.click("#add-account-button button");
+          await popup.fill("#email-input", users[i]);
+          await popup.click("#sign-in");
+        }
+        await p
+          .waitForSelector(returning ? "#home" : "#householdSetup")
+          .catch(async (e) => {
+            console.log(await p.locator("body").innerText());
+            throw e;
+          });
         return p;
       }
       const a = await login(0),
-        b = await login(1);
-      await login(2);
-      console.log("auth ok");
+        b = await login(1),
+        c = await login(2);
+      await a.click("#createHousehold");
+      await a.waitForSelector("#home");
+      await a.click("#sharing summary");
+      await a.click("#createInvite");
+      const codeField = a.locator("#inviteCode");
+      await codeField.waitFor();
+      await a.waitForFunction(() =>
+        /^[a-f0-9]{32}$/.test(document.querySelector("#inviteCode")?.value),
+      );
+      const code = await codeField.inputValue();
+      await b.fill("#inviteInput", code);
+      await b.click("#joinHousehold button");
+      await b.waitForSelector("#home");
+      await c.fill("#inviteInput", code);
+      await c.click("#joinHousehold button");
+      await c
+        .locator("#msg")
+        .getByText(/Invitation invalide/)
+        .waitFor();
+      await c.click("#createHousehold");
+      await c.waitForSelector("#home");
+      await c.click("#add");
+      await c.fill("#name", "Pommes des voisins");
+      await c.click("#fields button");
+      await c.waitForSelector('#list article:has-text("Pommes des voisins")');
+      assert.equal(
+        await a.locator('#list article:has-text("Pommes des voisins")').count(),
+        0,
+      );
+      assert.equal(
+        await b.locator('#list article:has-text("Pommes des voisins")').count(),
+        0,
+      );
+      console.log("authentification Google, invitation et frigos séparés");
       await a.click("#migrate");
       await b.waitForSelector('article:has-text("Lait")');
+      await c.reload();
+      await c.waitForSelector('#list article:has-text("Pommes des voisins")');
+      assert.equal(
+        await c.locator('#list article:has-text("Lait")').count(),
+        0,
+      );
       await a.reload();
       await a.waitForSelector('article:has-text("Lait")');
       assert(!(await a.isVisible("#migration")));
       console.log("migration reload ok");
+      await a.click("#backupExport summary");
+      const exportSecret = crypto.randomUUID();
+      await a.fill("#cloudExportSecret", exportSecret);
+      const [download] = await Promise.all([
+        a.waitForEvent("download"),
+        a.click("#cloudExport button"),
+      ]);
+      const { readFile } = require("node:fs/promises");
+      const exported = await readFile(await download.path(), "utf8");
+      const exportedRows = await b.evaluate(
+        async ({ exportSecret, exported }) => {
+          const { readBackup } = await import("/src/vault.js");
+          return (await readBackup(exportSecret, exported))[0];
+        },
+        { exportSecret, exported },
+      );
+      assert(
+        exportedRows.some(({ name, qty }) => name === "Lait" && qty === 2),
+      );
+      await a.click("#backupExport summary");
+      const backupSecret = crypto.randomUUID();
+      const encrypted = await a.evaluate(async (secret) => {
+        const { openVault, currentVault } = await import("/src/vault.js");
+        const data = [
+          [{ name: "Poire", zone: "Frigo", qty: 3, date: "" }],
+          [{ name: "Thé", done: true }],
+        ];
+        await (await openVault(secret, data)).initialize();
+        return currentVault();
+      }, backupSecret);
+      async function importBackup(secret) {
+        await a.setInputFiles("#cloudBackupFile", {
+          name: "mon-frigo.json",
+          mimeType: "application/json",
+          buffer: Buffer.from(encrypted),
+        });
+        await a.fill("#cloudBackupSecret", secret);
+        await a.click("#cloudRestore button");
+      }
+      await a.click("#backupImport summary");
+      await importBackup("Phrase incorrecte");
+      await a
+        .locator("#cloudBackupStatus")
+        .getByText(/Sauvegarde illisible/)
+        .waitFor();
+      assert.equal(await b.locator('article:has-text("Poire")').count(), 0);
+      await importBackup(backupSecret);
+      await a
+        .locator("#cloudBackupStatus")
+        .getByText(/Sauvegarde importée/)
+        .waitFor();
+      await b.waitForSelector('#list article:has-text("Poire") b:text-is("3")');
+      await b.click("[data-tab=shopping]");
+      await b.locator('#items article:has-text("Thé") .pack').waitFor();
+      await b
+        .locator('#items article:has-text("Thé") button:last-child')
+        .click();
+      await importBackup(backupSecret);
+      await a
+        .locator("#cloudBackupStatus")
+        .getByText(/Sauvegarde importée/)
+        .waitFor();
+      assert.equal(
+        await b.locator('#items article:has-text("Thé")').count(),
+        0,
+      );
+      assert.equal(
+        await a.evaluate(() => localStorage.getItem("mon-frigo-vault-v1")),
+        encrypted,
+      );
+      await b.click("[data-tab=inventory]");
+      await b.waitForSelector('#list article:has-text("Poire") b:text-is("3")');
+      await a.click("#backupImport summary");
       await Promise.all(
         [a, b].map((p) =>
           p
@@ -101,7 +198,10 @@ const assert = require("node:assert");
       await b.waitForSelector('article:has-text("Lait") b:text-is("4")');
       await a.waitForSelector('article:has-text("Lait") b:text-is("4")');
       await a.context().setOffline(true);
-      await a.locator("#list article").getByText("+", { exact: true }).click();
+      await a
+        .locator('#list article:has-text("Lait")')
+        .getByText("+", { exact: true })
+        .click();
       await a.waitForSelector('#msg:has-text("impossible")');
       await a.context().setOffline(false);
       await a.click("#add");
@@ -122,6 +222,11 @@ const assert = require("node:assert");
       await a.fill("#item", "Pain");
       await a.click("#buy button");
       await b.waitForSelector('#items article:has-text("Pain")');
+      await c.click("[data-tab=shopping]");
+      assert.equal(
+        await c.locator('#items article:has-text("Pain")').count(),
+        0,
+      );
       await b.locator("#items article button:first-child").click();
       await a.waitForSelector(".pack");
       await Promise.all([a, b].map((p) => p.click(".pack")));
@@ -133,8 +238,14 @@ const assert = require("node:assert");
       await a.click("[data-tab=inventory]");
       await a.waitForSelector('#list article:has-text("Pain") b:text-is("1")');
       await b.click("#logout");
-      await b.waitForSelector("#login");
+      await b.waitForSelector("#googleLogin");
       assert.equal(await b.locator("#list article").count(), 0);
+      await b.context().close();
+      const fresh = await login(1, true);
+      await fresh.waitForSelector(
+        '#list article:has-text("Poire") b:text-is("3")',
+      );
+      await fresh.context().close();
       console.log("transactions, shopping and logout ok");
     } finally {
       await browser.close();
