@@ -5,7 +5,7 @@ service cloud.firestore {
       let ids = get(/databases/$(database)/documents/private/household).data.uids;
       return request.auth != null && request.auth.token.firebase.sign_in_provider == 'password'
         && ids is list && ids.size() == 2 && ids[0] is string && ids[1] is string
-        && ids[0] != ids[1] && request.auth.uid in ids;
+        && ids[0].size() > 0 && ids[1].size() > 0 && ids[0] != ids[1] && request.auth.uid in ids;
     }
     function validId(id) { return id.matches('[0-9a-f]{64}'); }
     function named(d) {

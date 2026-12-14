@@ -4,6 +4,7 @@ export function editor($, stock, write, store) {
   let reader,
     removing,
     old,
+    purchase,
     photo,
     version = 0;
   const dialog = $("editor");
@@ -20,6 +21,7 @@ export function editor($, stock, write, store) {
     stop();
     $("form").reset();
     old = null;
+    purchase = null;
     photo = "";
     feedback("");
   };
@@ -70,7 +72,7 @@ export function editor($, stock, write, store) {
         "https://world.openfoodfacts.org/api/v2/product/" +
           code +
           ".json?fields=product_name,product_name_fr,image_front_small_url",
-        { signal: AbortSignal.timeout(9000) },
+        { referrerPolicy: "no-referrer", signal: AbortSignal.timeout(9000) },
       );
       const { product: p } = await r.json();
       if (token !== version) return;
@@ -126,21 +128,25 @@ export function editor($, stock, write, store) {
     p.qty = Number(p.qty);
     p.photo = photo;
     write(async () => {
-      await store().save(p, old);
+      await store().save(p, old, false, purchase);
       dialog.close();
     });
   };
-  return (item = null, remove = false) => {
+  return (item = null, remove = false, course = null) => {
+    purchase = course;
     old = item;
     photo = item?.photo || "";
     removing = remove;
     $("form").reset();
+    if (purchase) $("name").value = purchase.name;
     if (old) for (const k of fields) $(k).value = old[k];
-    $("title").textContent = remove
-      ? "Retirer une unité"
-      : old
-        ? "Modifier le lot"
-        : "Ajouter un produit";
+    $("title").textContent = purchase
+      ? "Ranger mon achat"
+      : remove
+        ? "Retirer une unité"
+        : old
+          ? "Modifier le lot"
+          : "Ajouter un produit";
     $("lookup").textContent = remove ? "Retirer" : "Identifier";
     $("fields").disabled = $("fields").hidden = remove;
     dialog.showModal();

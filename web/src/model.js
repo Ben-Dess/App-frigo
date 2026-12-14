@@ -64,15 +64,21 @@ export function legacy(raw) {
   return [...groups.values()];
 }
 export function meals(stock, vegetarian) {
-  const names = stock
+  const available = stock
     .filter((p) => days(p) >= 0)
-    .map((p) =>
-      clean(p.name)
-        .normalize("NFD")
-        .replace(/\p{M}/gu, "")
-        .replaceAll("œ", "oe"),
-    );
+    .sort((a, b) => days(a) - days(b));
+  const names = available.map((p) =>
+    clean(p.name).normalize("NFD").replace(/\p{M}/gu, "").replaceAll("œ", "oe"),
+  );
   const methods = {
+    "Frittata du marché":
+      "Fais revenir les légumes en dés. Ajoute les œufs battus et le fromage. Couvre et cuis jusqu’à ce que les œufs soient pris.",
+    "Pain perdu":
+      "Bats les œufs avec le lait, trempe les tranches de pain puis dore-les à la poêle des deux côtés jusqu’à cuisson complète.",
+    "Smoothie fruité":
+      "Lave et épluche les fruits si nécessaire. Mixe avec le yaourt bien frais et sers immédiatement.",
+    "Velouté de légumes":
+      "Coupe les légumes et les pommes de terre, couvre juste d’eau et laisse cuire jusqu’à tendreté. Mixe avec une cuillère de crème.",
     Omelette:
       "Bats les œufs avec une pincée de sel. Verse dans une poêle huilée et replie une fois les œufs cuits.",
     "Pâtes au fromage":
@@ -92,27 +98,63 @@ export function meals(stock, vegetarian) {
   };
   return [
     ["Omelette", ["oeuf"]],
-    ["Pâtes au fromage", ["pate", "fromage"]],
+    [
+      "Frittata du marché",
+      ["oeuf", "courgette|tomate|poivron", "fromage|comte|emmental"],
+    ],
+    ["Pain perdu", ["pain", "oeuf", "lait"]],
+    ["Smoothie fruité", ["banane|fraise|poire|pomme", "yaourt"]],
+    [
+      "Velouté de légumes",
+      ["carotte|courgette|poireau", "pommes? de terre", "creme"],
+    ],
+    ["Pâtes au fromage", ["pate", "fromage|comte|emmental"]],
     ["Salade de tomates", ["tomate"]],
     ["Riz aux légumes", ["riz", "legume|carotte|courgette|poivron"]],
     ["Ratatouille", ["tomate", "courgette", "aubergine"]],
-    ["Gratin dauphinois", ["pomme de terre", "creme", "lait"]],
+    ["Gratin dauphinois", ["pommes? de terre", "creme", "lait"]],
     ["Riz au poulet", ["riz", "poulet"], true],
     ["Quiche lorraine", ["oeuf", "lardon", "creme", "pate"], true],
   ]
     .filter(([, , meat]) => !vegetarian || !meat)
     .map(([title, keys]) => {
-      const missing = keys.filter(
-        (k) =>
-          !names.some((n) => new RegExp("(^| )(" + k + ")s?( |$)").test(n)),
-      );
+      const missing = [],
+        urgent = new Set();
+      const labels = {
+        oeuf: "Œufs",
+        pate: "Pâtes",
+        creme: "Crème",
+        "pommes? de terre": "Pommes de terre",
+        legume: "Légumes",
+      };
+      for (const k of keys) {
+        const matcher = new RegExp("(^|[^a-z])(" + k + ")s?([^a-z]|$)");
+        const idx = names.findIndex((n) => {
+          if (
+            k.includes("banane") &&
+            /\b(jus|nectar|compote|confiture|sirop|yaourt|boisson)\b|pommes? de terre/.test(
+              n,
+            )
+          )
+            return false;
+          return matcher.test(n);
+        });
+        if (idx === -1) {
+          const first = k.split("|")[0];
+          missing.push(
+            labels[first] || first[0].toUpperCase() + first.slice(1),
+          );
+        } else if (days(available[idx]) <= 3) urgent.add(available[idx].name);
+      }
+      if (keys.length > 2 && keys.length - missing.length < 2) return null;
       return {
         title,
         method: methods[title],
         missing,
+        urgent: [...urgent],
         score: 1 - missing.length / keys.length,
       };
     })
-    .filter((m) => m.score > 0)
-    .sort((a, b) => b.score - a.score);
+    .filter((m) => m && m.score > 0)
+    .sort((a, b) => b.score - a.score || b.urgent.length - a.urgent.length);
 }

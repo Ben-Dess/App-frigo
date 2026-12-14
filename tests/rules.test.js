@@ -42,6 +42,10 @@ const setup = (uids) =>
     setDoc(doc(ctx.firestore(), members), { uids }),
   );
 test("deux UID uniquement", async () => {
+  for (const ids of [["alice", ""], ["alice", "alice"], ["alice"], []]) {
+    await setup(ids);
+    await assertFails(getDoc(doc(a, path)));
+  }
   await setup(["alice", "bob", "eve"]);
   await assertFails(getDoc(doc(a, path)));
   await setup(["alice", "bob"]);

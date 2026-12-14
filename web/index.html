@@ -2,6 +2,7 @@
 <html lang="fr">
   <head>
     <meta charset="utf-8" />
+    <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#144d40" />
     <title>Mon Frigo</title>
@@ -35,6 +36,36 @@
         </div>
       </header>
       <p id="msg" role="status"></p>
+      <form id="vault" class="card" hidden>
+        <div class="seal"><i data-lucide="shield-check"></i></div>
+        <h1 id="vaultTitle">Mon espace privé</h1>
+        <p id="vaultText"></p>
+        <label
+          >Phrase secrète<input
+            id="secret"
+            type="password"
+            minlength="12"
+            maxlength="256"
+            autocomplete="current-password"
+            required
+        /></label>
+        <label id="confirmLabel"
+          >Confirmer la phrase<input
+            id="repeat"
+            type="password"
+            maxlength="256"
+            autocomplete="new-password"
+        /></label>
+        <p id="vaultError" role="alert"></p>
+        <button id="unlock">Déverrouiller</button>
+        <label id="restoreLabel" hidden
+          >Restaurer une sauvegarde chiffrée<input
+            type="file"
+            id="restore"
+            accept=".json,application/json"
+        /></label>
+        <a href="?demo">Essayer avec des produits fictifs</a>
+      </form>
       <form id="login" hidden>
         <img src="./icon.svg" width="68" height="68" alt="" />
         <h2>Bon retour !</h2>
@@ -77,6 +108,12 @@
         <section id="migration" hidden>
           <h3>Ancien stock sur cet appareil</h3>
           <p id="details"></p>
+          <label hidden id="importLabel"
+            >Phrase secrète du stock local<input
+              type="password"
+              id="importSecret"
+              autocomplete="off"
+          /></label>
           <button id="migrate">Importer</button>
         </section>
 
@@ -107,6 +144,16 @@
               </button>
             </div>
           </div>
+          <section id="week" class="card">
+            <div class="row">
+              <h2>Les 7 prochains jours</h2>
+              <button class="link" id="cook">
+                Cuisiner <i data-lucide="chef-hat"></i>
+              </button>
+            </div>
+            <small id="weekSummary"></small>
+            <div id="calendar"></div>
+          </section>
           <div class="tools">
             <h2>Inventaire <small id="numLots"></small></h2>
             <label class="search"
@@ -120,6 +167,9 @@
           </div>
           <div id="filters"></div>
           <div id="list"></div>
+          <button id="backup" class="outline" hidden>
+            <i data-lucide="download"></i>Sauvegarde chiffrée
+          </button>
         </section>
         <dialog id="viewer">
           <div class="row">
@@ -164,6 +214,10 @@
           <label
             ><input id="veggie" type="checkbox" /> Végétariennes
             uniquement</label
+          >
+          <label
+            ><input id="rescue" type="checkbox" /> Utiliser les produits à date
+            proche</label
           >
           <div id="ideas"></div>
         </section>

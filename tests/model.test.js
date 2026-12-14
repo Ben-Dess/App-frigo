@@ -35,3 +35,27 @@ test("filtre végétarien, accents et dates dépassées", () => {
     1,
   );
 });
+
+import { Group, Vector3 } from "three";
+import { poseDoor } from "../web/src/fridge.js";
+test("la porte droite reste devant le meuble à l’aller et au retour", () => {
+  const door = new Group();
+  for (let n = 0; n <= 200; n++) {
+    const t = 1 - Math.abs(100 - n) / 100;
+    poseDoor(door, t);
+    const edge = new Vector3(-2.5, 0, 0).applyQuaternion(door.quaternion);
+    assert.ok(edge.z >= 0);
+    if (t === 1) assert.ok(edge.x > 1 && edge.z > 1);
+    if (t === 0) assert.equal(edge.x, -2.5);
+  }
+});
+test("anti-gaspi : fruits entiers, priorité et exclusion des dates dépassées", () => {
+  const today = new Date().toLocaleDateString("sv-SE");
+  const rows = ["Yaourt nature", "Jus de pomme", "Pommes de terre"].map(
+    (name) => ({ ...p, name, date: today }),
+  );
+  rows.push({ ...p, name: "Fraises", date: "2001-01-01" });
+  const smoothie = meals(rows, true).find((m) => m.title === "Smoothie fruité");
+  assert.deepEqual(smoothie.urgent, ["Yaourt nature"]);
+  assert.deepEqual(smoothie.missing, ["Banane"]);
+});

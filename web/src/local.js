@@ -1,19 +1,55 @@
+import { openVault, currentVault } from "./vault.js";
 import { clean, lot, legacy } from "./model.js";
 
 const stockKey = "frigo-v1",
   buyKey = "frigo-courses-v1";
-export function readLocal() {
-  const raw = localStorage.getItem(stockKey);
+
+function validate([rows, courses]) {
+  const raw = JSON.stringify(rows);
   const products = legacy(raw);
-  const courses = JSON.parse(localStorage.getItem(buyKey) || "[]");
+
   if (
     !Array.isArray(courses) ||
     courses.some(
-      (p) => typeof p?.name !== "string" || typeof p.done !== "boolean",
+      (p) =>
+        typeof p?.name !== "string" ||
+        !p.name.trim() ||
+        p.name.length > 120 ||
+        typeof p.done !== "boolean",
     )
   )
     throw Error();
   return [products.map((p) => ({ ...p, id: lot(p) })), courses];
+}
+export function readLocal() {
+  return validate([
+    JSON.parse(localStorage.getItem(stockKey) ?? "[]"),
+    JSON.parse(localStorage.getItem(buyKey) ?? "[]"),
+  ]);
+}
+export const hasLegacy = () =>
+  !!(localStorage.getItem(stockKey) || localStorage.getItem(buyKey));
+export async function unlock(secret, backup) {
+  const create = currentVault() === null;
+  const before = [stockKey, buyKey].map((k) => localStorage.getItem(k));
+  if (backup !== null && hasLegacy()) throw Error("conflict");
+  const vault = await openVault(secret, create ? readLocal() : null, backup);
+  const data = validate(vault.data);
+  if (create) {
+    if (!backup && secret.trim().length < 12) throw Error();
+    await vault.initialize();
+    // Les clés en clair sont supprimées après vérification de la copie chiffrée.
+    for (const [i, name] of [stockKey, buyKey].entries()) {
+      if (before[i] !== null && localStorage.getItem(name) === before[i])
+        localStorage.removeItem(name);
+    }
+  }
+  return { data, save: vault.save };
+}
+export async function readImport(secret) {
+  if (currentVault() === null) return readLocal();
+  const vault = await openVault(secret, null);
+  return validate(vault.data);
 }
 function examples() {
   const date = (d) => {
@@ -51,37 +87,38 @@ function examples() {
     ["Pain", "Fraises", "Beurre"].map((name) => ({ name, done: false })),
   ];
 }
-export function localStore(sample, notify) {
-  let [stock, courses] = sample ? examples() : readLocal();
+export function localStore(vault, notify) {
+  let [stock, courses] = vault ? vault.data : examples();
   notify(stock, courses);
-  if (!sample)
-    window.addEventListener("storage", (e) => {
-      if ([stockKey, buyKey].includes(e.key)) location.reload();
-    });
-  function commit(next) {
+  async function commit(next, buy = courses) {
     if (next.some((p) => p.qty > 999999)) throw Error();
-    if (!sample) localStorage.setItem(stockKey, JSON.stringify(next));
+    if (vault) await vault.save([next, buy]);
     stock = next;
+    courses = buy;
     notify(stock, courses);
   }
   return {
-    save(p, old) {
+    save(p, old, importing = false, purchase = null) {
+      if (purchase && (!purchase.done || !courses.includes(purchase)))
+        throw Error("conflict");
+      const buy = purchase ? courses.filter((c) => c !== purchase) : courses;
       const id = lot(p);
       const next = stock.filter((v) => v.id !== old?.id);
       const match = next.find((v) => v.id === id);
       if (match && old) throw Error("conflict");
       if (match)
-        commit(
+        return commit(
           next.map((v) =>
             v === match
               ? { ...v, qty: v.qty + p.qty, photo: v.photo || p.photo }
               : v,
           ),
+          buy,
         );
-      else commit([...next, { ...p, id }]);
+      else return commit([...next, { ...p, id }], buy);
     },
     change(item, delta) {
-      commit(
+      return commit(
         stock.flatMap((v) =>
           v.id !== item.id
             ? [v]
@@ -94,9 +131,7 @@ export function localStore(sample, notify) {
     shopping(name, done = false, remove = false) {
       const next = courses.filter((v) => clean(v.name) !== clean(name));
       if (!remove) next.push({ name, done });
-      if (!sample) localStorage.setItem(buyKey, JSON.stringify(next));
-      courses = next;
-      notify(stock, courses);
+      return commit(stock, next);
     },
   };
 }

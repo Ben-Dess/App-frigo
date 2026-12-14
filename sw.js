@@ -1,25 +1,46 @@
-// Ne conserve que les ressources publiques. Les données nécessitent une session en ligne.
+// Ne retenir que les fichiers statiques de cette application, sans paramètres.
 const base = new URL("./", self.location.href);
-const cacheName = "mon-frigo-" + base.pathname;
+const oldCache = "mon-frigo-" + base.pathname;
+const cacheName = oldCache + "-static-v2";
+self.addEventListener("activate", (event) =>
+  event.waitUntil(caches.delete(oldCache)),
+);
 self.addEventListener("fetch", (event) => {
-  const r = event.request;
-  const url = new URL(r.url);
+  const request = event.request;
+  const url = new URL(request.url);
   if (
-    r.method !== "GET" ||
+    request.method !== "GET" ||
     url.origin !== base.origin ||
     !url.pathname.startsWith(base.pathname) ||
-    !["document", "style", "script", "image"].includes(r.destination)
+    url.search ||
+    request.headers.has("authorization")
+  )
+    return;
+  const path = url.pathname.slice(base.pathname.length);
+  if (
+    !/^(?:index\.html|assets\/[\w.-]+\.(?:css|js|woff2)|icon(?:-192|-512)?\.(?:svg|png)|manifest\.webmanifest|fridge\.webp)?$/.test(
+      path,
+    )
   )
     return;
   event.respondWith(
     (async () => {
-      const cache = await caches.open(cacheName);
       try {
-        const response = await fetch(r);
-        if (response.ok) await cache.put(r, response.clone());
-        return response;
-      } catch (err) {
-        return (await cache.match(r)) || Response.error();
+        const res = await fetch(request);
+        if (
+          res.ok &&
+          !res.redirected &&
+          !res.headers.get("Cache-Control")?.includes("no-store")
+        ) {
+          const copy = res.clone();
+          await caches
+            .open(cacheName)
+            .then((cache) => cache.put(request, copy))
+            .catch(() => {});
+        }
+        return res;
+      } catch {
+        return (await caches.match(request, { cacheName })) || Response.error();
       }
     })(),
   );

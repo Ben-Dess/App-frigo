@@ -1,6 +1,8 @@
 import "@fontsource-variable/manrope/index.css";
 import { dashboard, draw, badge, foodIcon } from "./dashboard.js";
-import { localStore, readLocal } from "./local.js";
+import { lockScreen } from "./lock.js";
+import { currentVault } from "./vault.js";
+import { localStore, readLocal, readImport } from "./local.js";
 const sample = new URLSearchParams(location.search).has("demo");
 const local =
   sample ||
@@ -53,6 +55,8 @@ const open = editor(
   () => store,
 );
 const dash = dashboard($, node, button, open, render);
+if (local && !sample)
+  $("logout").firstElementChild.dataset.lucide = "lock-keyhole";
 draw();
 $("add").onclick = () => open();
 $("remove").onclick = () => open(null, true);
@@ -159,6 +163,7 @@ function render() {
   }
   $("ideas").replaceChildren();
   for (const m of meals(stock, $("veggie").checked)) {
+    if ($("rescue").checked && !m.urgent.length) continue;
     const a = node("article", "");
     a.append(
       node("strong", m.title),
@@ -171,7 +176,28 @@ function render() {
       ),
     );
     const explanation = node("small", m.method);
+    if (m.urgent.length) {
+      const tip = node(
+        "span",
+        "À utiliser en priorité · " + m.urgent.join(", "),
+      );
+      tip.className = "priority";
+      a.append(tip);
+    }
     a.append(explanation);
+    for (const ingredient of m.missing) {
+      const exists = courses.some(
+        (c) => clean(c.name) === clean(ingredient) && !c.done,
+      );
+      const add = button(
+        exists
+          ? "✓ " + ingredient + " sur la liste"
+          : "+ " + ingredient + " aux courses",
+        () => write(() => store.shopping(ingredient)),
+      );
+      add.disabled = exists;
+      a.append(add);
+    }
     $("ideas").append(a);
   }
   if (!$("ideas").children.length)
@@ -188,6 +214,11 @@ function render() {
       ),
       button("Retirer", () => write(() => store.shopping(c.name, false, true))),
     );
+    if (c.done) {
+      const pack = button("Ranger", () => open(null, false, c));
+      pack.className = "pack";
+      a.insertBefore(pack, a.lastChild);
+    }
     $("items").append(a);
   }
   draw();
@@ -202,22 +233,31 @@ $("buy").onsubmit = (e) => {
       $("buy").reset();
     });
 };
-for (const id of ["search", "veggie"]) $(id).oninput = render;
+$("cook").onclick = () => {
+  $("rescue").checked = stock.some((p) => days(p) >= 0 && days(p) <= 3);
+  tab("recipes");
+  render();
+};
+for (const id of ["search", "veggie", "rescue"]) $(id).oninput = render;
 function migration() {
   const key = "imported-" + auth.app.options.projectId;
   try {
-    const [products, localCourses] = readLocal();
-    if ((!products.length && !localCourses.length) || localStorage.getItem(key))
+    const locked = currentVault() !== null;
+    if (
+      localStorage.getItem(key) ||
+      (!locked && !readLocal().some((rows) => rows.length))
+    )
       return;
+    $("importLabel").hidden = !locked;
     $("details").textContent =
-      products.length +
-      " lots et " +
-      localCourses.length +
-      " courses. Pour un même produit, emplacement et date, seule la plus grande quantité sera conservée au premier import. Vérifie ensuite les quantités. La copie locale sera conservée.";
+      "Pour un même produit, emplacement et date, seule la plus grande quantité sera conservée au premier import. Vérifie ensuite les quantités. La copie locale sera conservée.";
     $("migration").hidden = false;
     $("migrate").onclick = () =>
       write(async () => {
         const token = session;
+        const password = $("importSecret").value;
+        $("importSecret").value = "";
+        const [products, localCourses] = await readImport(password);
         for (const p of products) {
           if (token !== session) return;
           const { id, ...product } = p;
@@ -246,7 +286,9 @@ function reset() {
   $("editor").close();
   $("home").hidden = $("migration").hidden = true;
   $("search").value = "";
+  $("rescue").checked = $("veggie").checked = false;
   $("migrate").onclick = null;
+  $("importSecret").value = "";
   $("details").textContent = "";
   $("buy").reset();
   $("login").reset();
@@ -304,6 +346,10 @@ window.addEventListener("offline", () => {
   if ($("home").hidden) msg("Connexion nécessaire");
 });
 window.addEventListener("pageshow", render);
+if (self !== top) {
+  document.body.replaceChildren();
+  throw Error("Ouverture directe requise");
+}
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) render();
 });
@@ -312,13 +358,17 @@ async function boot() {
     if (local) {
       $("sample").hidden = !sample;
       $("sync").textContent = sample ? "Exemple" : "Sur cet appareil";
-      store = localStore(sample, (items, buy) => {
-        stock = items;
-        courses = buy;
-        $("home").hidden = false;
-        if (document.querySelector("nav").hidden) tab("inventory");
-        render();
-      });
+      const begin = (vault) => {
+        store = localStore(vault, (items, buy) => {
+          stock = items;
+          courses = buy;
+          $("home").hidden = false;
+          if (document.querySelector("nav").hidden) tab("inventory");
+          render();
+        });
+      };
+      if (sample) begin(null);
+      else lockScreen($, begin);
       return;
     }
     const { onAuthStateChanged, signInWithEmailAndPassword, signOut } =

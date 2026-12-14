@@ -17,6 +17,11 @@ import {
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { days } from "./model.js";
 
+// La charnière est à droite. En coordonnées du meuble, la façade regarde vers +Z.
+export const openAngle = MathUtils.degToRad(137);
+export function poseDoor(door, openness) {
+  door.rotation.y = MathUtils.clamp(openness, 0, 1) * openAngle;
+}
 export function fridge(container, select, toggle) {
   const renderer = new WebGLRenderer({
     antialias: true,
@@ -76,21 +81,21 @@ export function fridge(container, select, toggle) {
   for (const y of [-2, 2]) box(shell, mint, 0, y, 0, 2.48, 0.24, 1.78, 0.11);
   box(shell, 0xc1ddd9, 0, 0, -0.615, 2.15, 3.96, 0.14);
   for (const y of [-1.84, -0.9, 0.04, 0.98, 1.88]) {
-    box(shell, foam, 0, y, 0.1, 2.17, 0.094, 1.52);
-    box(shell, 0x9bd6d0, 0, y, 0.86, 2.13, 0.098, 0.08);
+    box(shell, foam, 0, y, -0.07, 2.17, 0.094, 1.17);
+    box(shell, 0x9bd6d0, 0, y, 0.51, 2.13, 0.098, 0.08);
   }
   box(shell, 0xfffee1, 0, 1.8, 0.22, 0.85, 0.07, 0.45);
   const door = new Group();
   shell.add(door);
-  door.position.set(1.235, 0, 0.92);
+  door.position.set(1.235, 0, 1.07);
   box(door, dark, -1.23, 0, 0, 2.39, 4.05, 0.08);
   box(door, mint, -1.235, 0, 0.2, 2.55, 4.22, 0.42, 0.18);
   box(door, foam, -1.23, 0, -0.07, 2.26, 3.92, 0.17, 0.08);
   for (const y of [-1.55, -0.35, 0.86]) {
-    box(door, 0xb7e6dc, -1.24, y, -0.33, 1.98, 0.1, 0.4);
-    box(door, 0xc9f1e7, -1.24, y + 0.12, -0.54, 1.98, 0.25, 0.08);
+    box(door, 0xb7e6dc, -1.24, y, -0.28, 1.98, 0.1, 0.31);
+    box(door, 0xc9f1e7, -1.24, y + 0.12, -0.44, 1.98, 0.25, 0.08);
     for (const x of [-2.18, -0.3])
-      box(door, foam, x, y + 0.13, -0.31, 0.1, 0.33, 0.44);
+      box(door, foam, x, y + 0.13, -0.28, 0.1, 0.33, 0.32);
   }
   for (const y of [0.24, 1.29])
     box(door, chrome, -2.18, y, 0.48, 0.14, 0.12, 0.25);
@@ -119,7 +124,8 @@ export function fridge(container, select, toggle) {
     isOpen = false,
     turn = 0,
     target = 0,
-    angle = 0,
+    openness = 0,
+    previousFrame = 0,
     raf = 0,
     wide = false;
   function food(p, i) {
@@ -129,7 +135,7 @@ export function fridge(container, select, toggle) {
     g.position.set(
       ((i % 3) - 1) * 0.674,
       1.026 - Math.floor(i / 3) * 0.94,
-      0.39,
+      0.155,
     );
     const name = p.name.toLowerCase(),
       color = [0xfd8b3c, 0x307bd1, 0xfbc64c, 0xfd756c, 0x789dd4][i % 5];
@@ -213,23 +219,26 @@ export function fridge(container, select, toggle) {
       canvas.height !== Math.floor(h * ratio)
     )
       renderer.setSize(w, h);
-    const openness = -angle / 2.13;
+
     const size = Math.max(5.25, ((3.83 + openness * 1.77) * h) / w);
     camera.top = size / 2;
     camera.bottom = -size / 2;
     camera.right = (size * w) / h / 2;
     camera.left = -camera.right;
     camera.updateProjectionMatrix();
-    shell.rotation.set(0.16, -0.49 + openness * 0.28 + turn, 0, "YXZ");
+    shell.rotation.set(0.16, -0.49 + openness * 0.56 + turn, 0, "YXZ");
     shell.position.x = -openness * 0.96;
-    door.rotation.y = angle;
+    poseDoor(door, openness);
     renderer.render(scene, camera);
   }
-  function frame() {
-    angle += (target - angle) * 0.18;
-    if (Math.abs(target - angle) < 0.002) angle = target;
+  function frame(now) {
+    const step = previousFrame ? (now - previousFrame) / 540 : 0;
+    previousFrame = now;
+    openness +=
+      Math.sign(target - openness) *
+      Math.min(step, Math.abs(target - openness));
     paint();
-    raf = angle !== target ? requestAnimationFrame(frame) : 0;
+    raf = openness !== target ? requestAnimationFrame(frame) : 0;
   }
   const resize = new ResizeObserver(paint);
   resize.observe(container);
@@ -245,10 +254,14 @@ export function fridge(container, select, toggle) {
       signature = next;
     }
     isOpen = opened;
-    target = opened ? -2.13 : 0;
+    target = opened ? 1 : 0;
     if (!opened) turn = 0;
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) angle = target;
-    if (!raf) frame();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+      openness = target;
+    if (!raf) {
+      previousFrame = 0;
+      frame(performance.now());
+    }
   }
   let drag = null;
   canvas.onpointerdown = (e) => {

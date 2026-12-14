@@ -28,6 +28,20 @@ const { chromium } = require("playwright-core");
             () => document.documentElement.scrollWidth <= innerWidth,
           ),
         );
+        await p.click("#calendar button:first-child");
+        assert.equal(await p.locator("#list article").count(), 1);
+        await p.click("#cook");
+        assert(await p.isChecked("#rescue"));
+        assert((await p.locator("#ideas .priority").count()) > 0);
+        await p.locator("#ideas button:enabled").first().click();
+        assert.equal(await p.textContent("#todo"), "4");
+        await p.click("[data-tab=shopping]");
+        await p.locator("#items article button:first-child").first().click();
+        await p.click(".pack");
+        await p.selectOption("#zone", "Placard");
+        await p.click("#fields button");
+        assert.equal(await p.locator("#items article").count(), 3);
+        await p.reload();
         await p.click("#expand");
         await p.waitForSelector("#viewer[open]");
         assert.equal(await p.locator("#shelves button").count(), 6);

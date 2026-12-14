@@ -1,6 +1,9 @@
 import { days } from "./model.js";
 import {
   createIcons,
+  ShieldCheck,
+  Download,
+  LockKeyhole,
   LayoutDashboard,
   ShoppingBasket,
   ChefHat,
@@ -26,6 +29,9 @@ import {
   PackageOpen,
 } from "lucide";
 const icons = {
+  ShieldCheck,
+  Download,
+  LockKeyhole,
   LayoutDashboard,
   ShoppingBasket,
   ChefHat,
@@ -93,6 +99,7 @@ export function foodIcon(p) {
   if (p.photo) {
     const img = new Image();
     img.alt = "";
+    img.referrerPolicy = "no-referrer";
     img.onload = () => el.replaceChildren(img);
     img.src = p.photo;
   }
@@ -217,7 +224,11 @@ export function dashboard($, node, button, edit, render) {
     },
     match: (p) =>
       !selected ||
-      (selected === 4 ? days(p) <= 3 : p.zone === zones[selected - 1]),
+      (selected >= 5
+        ? days(p) === selected - 5
+        : selected === 4
+          ? days(p) <= 3
+          : p.zone === zones[selected - 1]),
     update(stock, courses) {
       $("today").textContent = new Date().toLocaleDateString("fr-FR", {
         weekday: "long",
@@ -250,6 +261,63 @@ export function dashboard($, node, button, edit, render) {
           return btn;
         }),
       );
+      const week = Array.from({ length: 7 }, () => 0);
+      for (const p of stock) {
+        const d = days(p);
+        if (d >= 0 && d < 7) week[d] += p.qty;
+      }
+      const totalWeek = week.reduce((a, b) => a + b, 0);
+      $("week").hidden = !totalWeek;
+      $("weekSummary").textContent =
+        totalWeek +
+        " article" +
+        (totalWeek > 1 ? "s" : "") +
+        " à surveiller cette semaine";
+      const peak = Math.max(1, ...week);
+      $("calendar").replaceChildren(
+        ...week.map((qty, i) => {
+          const date = new Date();
+          date.setDate(date.getDate() + i);
+          const label = date
+            .toLocaleDateString("fr-FR", { weekday: "short" })
+            .replace(".", "");
+          const btn = button("", () =>
+            filter(selected === 5 + i ? 0 : 5 + i, true),
+          );
+          btn.disabled = !qty;
+          btn.setAttribute("aria-pressed", selected === 5 + i);
+          btn.setAttribute(
+            "aria-label",
+            date.toLocaleDateString("fr-FR", {
+              weekday: "long",
+              day: "numeric",
+              month: "long",
+            }) +
+              ", " +
+              qty +
+              " articles",
+          );
+          const bar = node("span", "");
+          bar.style.height = Math.round((qty / peak) * 30 + 3) + "px";
+          btn.append(
+            node("b", qty || "–"),
+            bar,
+            node("small", label + " " + date.getDate()),
+          );
+          return btn;
+        }),
+      );
+      if (selected >= 5) {
+        const date = new Date();
+        date.setDate(date.getDate() + selected - 5);
+        const clear = button(
+          date.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) +
+            " ×",
+          () => filter(0, false),
+        );
+        clear.setAttribute("aria-pressed", true);
+        $("filters").prepend(clear);
+      }
       const soon = stock.filter((p) => days(p) <= 3);
       $("urgent").textContent = soon.length;
       $("filterDate").hidden = !soon.length;

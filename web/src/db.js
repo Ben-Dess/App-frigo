@@ -64,7 +64,8 @@ function unchanged(snapshot, item) {
   )
     conflict();
 }
-export async function save(p, old, importing = false) {
+export async function save(p, old, importing = false, purchase = null) {
+  const bought = purchase ? doc(db, "courses", purchase.id) : null;
   const target = doc(db, "stock", await hash(lot(p)));
   const receipt = importing
     ? doc(db, "imports", await hash(JSON.stringify([lot(p), p.qty])))
@@ -79,6 +80,12 @@ export async function save(p, old, importing = false) {
         if (current) conflict();
         tx.delete(source);
       }
+    }
+    if (bought) {
+      const s = await tx.get(bought);
+      unchanged(s, purchase);
+      if (!s.data().done) conflict();
+      tx.delete(bought);
     }
     if (importing) tx.set(receipt, { done: true });
     if (current && !old) {

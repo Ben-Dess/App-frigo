@@ -1,7 +1,55 @@
-import { defineConfig } from "vite";
-export default defineConfig({
-  root: "web",
-  envDir: "..",
-  base: "./",
-  build: { outDir: "../dist", emptyOutDir: true, chunkSizeWarningLimit: 650 },
+import { defineConfig, loadEnv } from "vite";
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd());
+  const check = !!env.VITE_APP_CHECK_SITE_KEY;
+  const cloud = env.VITE_LOCAL_ONLY !== "true" || !!env.VITE_FIREBASE_CONFIG;
+  const recaptcha = check
+    ? " https://www.google.com https://www.gstatic.com https://www.recaptcha.net"
+    : "";
+  const firebase = cloud
+    ? " https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebaseappcheck.googleapis.com https://firebaseinstallations.googleapis.com"
+    : "";
+  const policy = [
+    "default-src 'none'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "object-src 'none'",
+    "script-src 'self'" + recaptcha,
+    "style-src 'self'" + (check ? " 'unsafe-inline'" : ""),
+    "font-src 'self'",
+    "img-src 'self' data: https://images.openfoodfacts.org" + recaptcha,
+    "connect-src 'self' https://world.openfoodfacts.org" + firebase + recaptcha,
+    "manifest-src 'self'",
+    "worker-src 'self'",
+    check ? "frame-src" + recaptcha : "frame-src 'none'",
+  ].join("; ");
+  return {
+    root: "web",
+    envDir: "..",
+    base: "./",
+    plugins: [
+      {
+        name: "security-policy",
+        apply: "build",
+        transformIndexHtml() {
+          return [
+            {
+              tag: "meta",
+              injectTo: "head-prepend",
+              attrs: {
+                "http-equiv": "Content-Security-Policy",
+                content: policy,
+              },
+            },
+          ];
+        },
+      },
+    ],
+    build: {
+      assetsInlineLimit: 0,
+      outDir: "../dist",
+      emptyOutDir: true,
+      chunkSizeWarningLimit: 650,
+    },
+  };
 });

@@ -10,7 +10,8 @@
     "test:mobile": "firebase emulators:exec --only auth,firestore --project demo-frigo 'node tests/mobile.cjs'",
     "pages": "node scripts/pages.js",
     "dev:local": "vite --mode localonly",
-    "test:dashboard": "node tests/dashboard.cjs"
+    "test:dashboard": "node tests/dashboard.cjs",
+    "test:vault": "node tests/vault.cjs"
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",
