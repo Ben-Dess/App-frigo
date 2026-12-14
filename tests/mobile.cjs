@@ -8,21 +8,41 @@ const assert = require("node:assert");
   });
   await server.listen();
   try {
-    const users = ["owner", "guest", "neighbor"].map(
+    const users = ["owner", "guest", "neighbor", "outsider"].map(
       (role) => `${role}-${crypto.randomUUID()}@example.com`,
+    );
+    await Promise.all(
+      users.slice(0, 3).map(async (email) => {
+        const response = await fetch(
+          "http://127.0.0.1:18765/v1/projects/demo-frigo/databases/(default)/documents/allowedEmails/" +
+            encodeURIComponent(email),
+          {
+            method: "PATCH",
+            headers: {
+              Authorization: "Bearer owner",
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              fields: { enabled: { booleanValue: true } },
+            }),
+          },
+        );
+        assert(response.ok, `Could not allow a test email: ${response.status}`);
+      }),
     );
     const browser = await chromium.launch({
       executablePath: process.env.CHROMIUM_PATH || "/usr/bin/chromium",
     });
     try {
-      async function login(i, returning = false) {
+      async function login(i, { returning = false, allowed = true } = {}) {
         const p = await browser.newPage({
           viewport: { width: 375, height: 812 },
         });
         await p
           .context()
-          .route(/^https?:\/\/(?!localhost[:/]|127\.0\.0\.1[:/]|apis\.google\.com\/|www\.gstatic\.com\/)/, (route) =>
-            route.abort(),
+          .route(
+            /^https?:\/\/(?!localhost[:/]|127\.0\.0\.1[:/]|apis\.google\.com\/|www\.gstatic\.com\/)/,
+            (route) => route.abort(),
           );
         p.on("pageerror", (e) => console.log(e.message));
 
@@ -57,17 +77,22 @@ const assert = require("node:assert");
           await popup.fill("#email-input", users[i]);
           await popup.click("#sign-in");
         }
-        await p
-          .waitForSelector(returning ? "#home" : "#householdSetup")
-          .catch(async (e) => {
-            console.log(await p.locator("body").innerText());
-            throw e;
-          });
+        const destination = allowed
+          ? p.locator(returning ? "#home" : "#householdSetup")
+          : p.locator("#msg").getByText(/adresse.*autorisée/i);
+        await destination.waitFor().catch(async (e) => {
+          console.log(await p.locator("body").innerText());
+          throw e;
+        });
         return p;
       }
       const a = await login(0),
         b = await login(1),
         c = await login(2);
+      const outsider = await login(3, { allowed: false });
+      assert.equal(await outsider.isVisible("#householdSetup"), false);
+      assert.equal(await outsider.isVisible("#home"), false);
+      await outsider.context().close();
       await a.click("#createHousehold");
       await a.waitForSelector("#home");
       await a.click("#sharing summary");
@@ -241,7 +266,7 @@ const assert = require("node:assert");
       await b.waitForSelector("#googleLogin");
       assert.equal(await b.locator("#list article").count(), 0);
       await b.context().close();
-      const fresh = await login(1, true);
+      const fresh = await login(1, { returning: true });
       await fresh.waitForSelector(
         '#list article:has-text("Poire") b:text-is("3")',
       );

@@ -59,7 +59,13 @@ const householdRef = (id) => doc(db, "households", id);
 const membershipRef = (uid) => doc(db, "memberships", uid);
 const invitationRef = (code) => doc(db, "invitations", code);
 
-export async function findHousehold(uid) {
+export async function findHousehold(uid, email) {
+  const allowed =
+    email &&
+    (
+      await getDocFromServer(doc(db, "allowedEmails", email.toLowerCase()))
+    ).exists();
+  if (!allowed) throw Error("not-authorized");
   const [own, membership] = await Promise.all([
     getDocFromServer(householdRef(uid)),
     getDocFromServer(membershipRef(uid)),

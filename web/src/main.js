@@ -391,11 +391,13 @@ async function connect(user, signOut) {
   const token = session;
   let household;
   try {
-    household = await firebaseStore.findHousehold(user.uid);
-  } catch {
+    household = await firebaseStore.findHousehold(user.uid, user.email);
+  } catch (error) {
     if (token === session)
       msg(
-        "Impossible de retrouver ton frigo. Vérifie la connexion puis recharge la page.",
+        error.message === "not-authorized" || error.code === "permission-denied"
+          ? "Cette adresse e-mail n’est pas autorisée à utiliser Mon Frigo. Demande à la personne qui t’a invité de l’ajouter."
+          : "Impossible de retrouver ton frigo. Vérifie la connexion puis recharge la page.",
       );
     return;
   }

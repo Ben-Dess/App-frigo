@@ -12,7 +12,10 @@ export default defineConfig(({ mode }) => {
     ? " https://www.google.com https://www.gstatic.com https://www.recaptcha.net"
     : "";
   const firebase = cloud
-    ? " https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://firebaseappcheck.googleapis.com https://firebaseinstallations.googleapis.com"
+    ? " https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com" +
+      (check
+        ? " https://firebaseappcheck.googleapis.com https://content-firebaseappcheck.googleapis.com https://firebaseinstallations.googleapis.com"
+        : "")
     : "";
   const policy = [
     "default-src 'none'",

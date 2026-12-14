@@ -1,4 +1,5 @@
 rules_version = '2';
+// allowedEmails/{lowercaseGoogleEmail}: an administrator-created access grant.
 // households/{ownerUid}: guestUid (UID or null), inviteCode (32 lowercase hex or null).
 // memberships/{guestUid}: householdId (owner UID), inviteCode (redeemed code).
 // invitations/{code}: householdId (owner UID), expiresAt (timestamp).
@@ -8,7 +9,14 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function verifiedGoogle() {
       return request.auth != null && request.auth.token.email_verified == true
-        && request.auth.token.firebase.sign_in_provider == 'google.com';
+        && request.auth.token.firebase.sign_in_provider == 'google.com'
+        && request.auth.token.email is string
+        && request.auth.token.email.size() <= 254
+        && request.auth.token.email.matches('[^/@]+@[^/@]+');
+    }
+    function allowed() {
+      return verifiedGoogle()
+        && exists(/databases/$(database)/documents/allowedEmails/$(request.auth.token.email.lower()));
     }
     function householdPath(id) {
       return /databases/$(database)/documents/households/$(id);
@@ -38,7 +46,7 @@ service cloud.firestore {
         && data.expiresAt <= request.time + duration.value(24, 'h');
     }
     function member(owner) {
-      return verifiedGoogle()
+      return allowed()
         && (request.auth.uid == owner
           ? exists(householdPath(owner))
           : get(householdPath(owner)).data.guestUid == request.auth.uid);
@@ -87,14 +95,18 @@ service cloud.firestore {
         && named(data) && data.done is bool;
     }
 
+    match /allowedEmails/{email} {
+      allow get: if verifiedGoogle() && request.auth.token.email.lower() == email;
+    }
+
     match /households/{owner} {
-      allow get: if verifiedGoogle()
+      allow get: if allowed()
         && (request.auth.uid == owner || resource.data.guestUid == request.auth.uid);
-      allow create: if verifiedGoogle() && request.auth.uid == owner && validUid(owner)
+      allow create: if allowed() && request.auth.uid == owner && validUid(owner)
         && validHousehold(request.resource.data, owner)
         && request.resource.data.guestUid == null && request.resource.data.inviteCode == null
         && !existsAfter(membershipPath(owner));
-      allow update: if verifiedGoogle() && validHousehold(request.resource.data, owner)
+      allow update: if allowed() && validHousehold(request.resource.data, owner)
         && (request.auth.uid == owner
           ? (changeInvitation(owner, resource.data, request.resource.data)
             || removeGuest(resource.data, request.resource.data))
@@ -116,25 +128,25 @@ service cloud.firestore {
     }
 
     match /memberships/{guest} {
-      allow get: if verifiedGoogle() && request.auth.uid == guest;
-      allow create: if verifiedGoogle() && request.auth.uid == guest
+      allow get: if allowed() && request.auth.uid == guest;
+      allow create: if allowed() && request.auth.uid == guest
         && validMembership(request.resource.data, guest) && !existsAfter(householdPath(guest))
         && activeInvitation(get(invitationPath(request.resource.data.inviteCode)).data,
           request.resource.data.inviteCode)
         && get(invitationPath(request.resource.data.inviteCode)).data.householdId
           == request.resource.data.householdId
         && getAfter(householdPath(request.resource.data.householdId)).data.guestUid == guest;
-      allow delete: if verifiedGoogle() && request.auth.uid == resource.data.householdId
+      allow delete: if allowed() && request.auth.uid == resource.data.householdId
         && get(householdPath(request.auth.uid)).data.guestUid == guest
         && getAfter(householdPath(request.auth.uid)).data.guestUid == null;
     }
 
     match /invitations/{code} {
-      allow get: if verifiedGoogle() && validCode(code) && activeInvitation(resource.data, code);
-      allow create: if verifiedGoogle() && validCode(code) && validInvitation(request.resource.data)
+      allow get: if allowed() && validCode(code) && activeInvitation(resource.data, code);
+      allow create: if allowed() && validCode(code) && validInvitation(request.resource.data)
         && request.auth.uid == request.resource.data.householdId
         && getAfter(householdPath(request.auth.uid)).data.inviteCode == code;
-      allow delete: if verifiedGoogle() && request.auth.uid == resource.data.householdId
+      allow delete: if allowed() && request.auth.uid == resource.data.householdId
         && getAfter(householdPath(request.auth.uid)).data.inviteCode != code;
     }
   }

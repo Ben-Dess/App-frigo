@@ -1,4 +1,5 @@
 import { test, after } from "node:test";
+import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
   initializeTestEnvironment,
@@ -25,9 +26,15 @@ const env = await initializeTestEnvironment({
 });
 after(() => env.cleanup());
 
-const user = (uid, provider = "google.com", verified = true) =>
+const user = (
+  uid,
+  provider = "google.com",
+  verified = true,
+  email = `${uid}@example.org`,
+) =>
   env
     .authenticatedContext(uid, {
+      email,
       email_verified: verified,
       firebase: { sign_in_provider: provider },
     })
@@ -37,6 +44,7 @@ const owner = user("alice"),
   guest = user("bob"),
   other = user("eve");
 const id = "a".repeat(64);
+const emailGrant = (uid) => `allowedEmails/${uid}@example.org`;
 const household = (uid) => `households/${uid}`;
 const membership = (uid) => `memberships/${uid}`;
 const invitation = (code) => `invitations/${code}`;
@@ -53,6 +61,16 @@ const product = {
 };
 const course = { name: "Pain", done: false };
 const receipt = { done: true };
+
+async function seedAllowlist(...uids) {
+  await env.withSecurityRulesDisabled(async (admin) => {
+    const db = admin.firestore();
+    const batch = writeBatch(db);
+    for (const uid of uids)
+      batch.set(doc(db, emailGrant(uid)), { enabled: true });
+    await batch.commit();
+  });
+}
 
 function invite(
   db,
@@ -84,6 +102,7 @@ function join(db, uid, householdId, code, alsoCreate = false) {
 
 test("un foyer isole son stock, ses courses et ses imports", async () => {
   await env.clearFirestore();
+  await seedAllowlist("alice", "bob", "eve");
   await assertSucceeds(getDoc(doc(owner, household("alice"))));
   await assertSucceeds(getDoc(doc(owner, membership("alice"))));
   await assertFails(getDoc(doc(guest, household("alice"))));
@@ -144,6 +163,7 @@ test("un foyer isole son stock, ses courses et ses imports", async () => {
 
 test("invitation privée, temporaire et consommée une seule fois", async () => {
   await env.clearFirestore();
+  await seedAllowlist("alice", "bob", "eve", "carol");
   const first = "a".repeat(32),
     second = "b".repeat(32),
     invalid = "c".repeat(32);
@@ -235,4 +255,54 @@ test("invitation privée, temporaire et consommée une seule fois", async () => 
   await assertFails(getDoc(doc(member, item("alice", "stock"))));
   await assertFails(join(member, winner, "alice", second));
   await assertSucceeds(setDoc(doc(member, household(winner)), empty));
+});
+
+test("seules les adresses Google explicitement autorisées peuvent utiliser Mon Frigo", async () => {
+  await env.clearFirestore();
+  await seedAllowlist("alice");
+  const outsider = user("outsider");
+  const mixedCaseOwner = user("alice", "google.com", true, "Alice@Example.ORG");
+  assert(
+    (await getDocFromServer(doc(mixedCaseOwner, emailGrant("alice")))).exists(),
+  );
+  assert(
+    !(await getDocFromServer(doc(outsider, emailGrant("outsider")))).exists(),
+  );
+  await assertFails(getDocFromServer(doc(outsider, emailGrant("alice"))));
+  await assertFails(getDocs(collection(owner, "allowedEmails")));
+  await assertFails(getDocFromServer(doc(anonymous, emailGrant("alice"))));
+  await assertFails(
+    getDocFromServer(
+      doc(user("alice", "google.com", false), emailGrant("alice")),
+    ),
+  );
+  await assertFails(
+    setDoc(doc(outsider, emailGrant("outsider")), { enabled: true }),
+  );
+  await assertFails(deleteDoc(doc(owner, emailGrant("alice"))));
+  await assertFails(getDocFromServer(doc(outsider, household("outsider"))));
+  await assertFails(getDocFromServer(doc(outsider, membership("outsider"))));
+  await assertFails(setDoc(doc(outsider, household("outsider")), empty));
+  await assertSucceeds(setDoc(doc(mixedCaseOwner, household("alice")), empty));
+  await assertSucceeds(
+    setDoc(doc(mixedCaseOwner, item("alice", "stock")), product),
+  );
+  const code = "f".repeat(32);
+  await assertSucceeds(invite(owner, "alice", code));
+  await assertFails(getDocFromServer(doc(outsider, invitation(code))));
+  await assertFails(join(outsider, "outsider", "alice", code));
+  await env.withSecurityRulesDisabled((admin) =>
+    deleteDoc(doc(admin.firestore(), emailGrant("alice"))),
+  );
+  assert(
+    !(
+      await getDocFromServer(doc(mixedCaseOwner, emailGrant("alice")))
+    ).exists(),
+  );
+  await assertFails(
+    getDocFromServer(doc(mixedCaseOwner, item("alice", "stock"))),
+  );
+  await assertFails(
+    updateDoc(doc(mixedCaseOwner, item("alice", "stock")), { qty: 3 }),
+  );
 });
