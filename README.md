@@ -28,7 +28,7 @@ Une politique de sécurité du contenu limite les scripts, les connexions et les
 
 ## Cuisiner et faire les courses
 
-Dans **Recettes**, explore 41 recettes pour deux, dont 25 véganes, même sans stock. Recherche un plat ou un ingrédient, ou combine les filtres de régime et de dates proches. Le classement compare les noms des ingrédients principaux. Vérifie les quantités, les condiments et les étiquettes, notamment pour les pâtes et les bouillons.
+Dans **Recettes**, explore 57 recettes pour deux, dont 25 véganes, même sans stock. Recherche un plat ou un ingrédient, ou combine les filtres de régime et de dates proches. Le classement compare les noms des ingrédients principaux. Vérifie les quantités, les condiments et les étiquettes, notamment pour les pâtes et les bouillons.
 
 Le calendrier compte les unités arrivant à échéance, aujourd’hui inclus. Sélectionner un jour pour afficher les lots correspondants. **Cuisiner** propose des recettes utilisant les aliments qui arrivent à échéance dans trois jours ou moins. Les dates dépassées sont exclues des suggestions. Les boutons d’ingrédients manquants remplissent la liste de courses. Cocher un achat puis choisir **Ranger** pour préciser la quantité, la date et l’emplacement. L’enregistrement ajoute au stock et retire la ligne des courses en une seule écriture locale ou transaction Firestore.
 

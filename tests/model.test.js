@@ -61,7 +61,9 @@ test("anti-gaspi : fruits entiers, priorité et exclusion des dates dépassées"
 });
 test("catalogue pour deux et filtre végan", () => {
   const all = meals([], false, false, true);
-  assert.equal(new Set(all.map((m) => m.title)).size, 41);
+  assert.equal(new Set(all.map((m) => m.title)).size, 57);
+  assert.equal(all.filter((m) => m.diet === "Classique").length, 18);
+  assert.equal(meals([], true, false, true).length, 39);
   assert(
     all.every(
       (m) =>
