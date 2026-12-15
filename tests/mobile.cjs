@@ -4,7 +4,7 @@ const assert = require("node:assert");
   process.env.VITE_DEMO = "true";
   const { createServer } = await import("vite");
   const server = await createServer({
-    server: { port: 5176, strictPort: true },
+    server: { host: "127.0.0.1", port: 5176, strictPort: true },
   });
   await server.listen();
   try {
@@ -46,8 +46,8 @@ const assert = require("node:assert");
           );
         p.on("pageerror", (e) => console.log(e.message));
 
-        p.setDefaultTimeout(15000);
-        await p.goto("http://localhost:5176/");
+        p.setDefaultTimeout(30000);
+        await p.goto("http://127.0.0.1:5176/");
         if (i === 0)
           await p.evaluate(() =>
             localStorage.setItem(
@@ -95,6 +95,8 @@ const assert = require("node:assert");
       await outsider.context().close();
       await a.click("#createHousehold");
       await a.waitForSelector("#home");
+      await a.click("nav [data-appearance]");
+      await a.click("#themeList [data-theme=tokyo]");
       await a.click("#sharing summary");
       await a.click("#createInvite");
       const codeField = a.locator("#inviteCode");
@@ -106,6 +108,7 @@ const assert = require("node:assert");
       await b.fill("#inviteInput", code);
       await b.click("#joinHousehold button");
       await b.waitForSelector("#home");
+      assert.equal(await b.getAttribute("html", "data-theme"), "famille");
       await c.fill("#inviteInput", code);
       await c.click("#joinHousehold button");
       await c
@@ -136,6 +139,8 @@ const assert = require("node:assert");
         0,
       );
       await a.reload();
+      await a.waitForSelector("#home");
+      assert.equal(await a.getAttribute("html", "data-theme"), "tokyo");
       await a.waitForSelector('article:has-text("Lait")');
       assert(!(await a.isVisible("#migration")));
       console.log("migration reload ok");

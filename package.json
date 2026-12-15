@@ -15,6 +15,11 @@
   },
   "dependencies": {
     "@fontsource-variable/manrope": "^5.3.2",
+    "@fontsource/bodoni-moda": "^5.3.1",
+    "@fontsource/fraunces": "^5.3.2",
+    "@fontsource/fredoka": "^5.3.1",
+    "@fontsource/lobster": "^5.3.1",
+    "@fontsource/pixelify-sans": "^5.3.1",
     "@zxing/library": "^0.23.0",
     "firebase": "^13.5.0",
     "lucide": "^1.91.0",

@@ -1,5 +1,9 @@
 import {
   WebGLRenderer,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  TextureLoader,
+  SRGBColorSpace,
   Scene,
   OrthographicCamera,
   Group,
@@ -97,27 +101,48 @@ export function fridge(container, select, toggle) {
     for (const x of [-2.18, -0.3])
       box(door, foam, x, y + 0.13, -0.28, 0.1, 0.33, 0.32);
   }
+  const sideHandle = new Group();
+  door.add(sideHandle);
   for (const y of [0.24, 1.29])
-    box(door, chrome, -2.18, y, 0.48, 0.14, 0.12, 0.25);
-  box(door, chrome, -2.18, 0.76, 0.61, 0.16, 1.25, 0.17, 0.07);
-  box(door, 0xffdc83, -0.76, 0.66, 0.42, 0.83, 0.94, 0.045).rotation.z = -0.12;
-  for (let i = 0; i < 3; i++)
-    box(
-      door,
-      0xcc863f,
-      -0.79,
-      0.81 - i * 0.16,
-      0.45,
-      0.48 - i * 0.08,
-      0.034,
-      0.02,
-    ).rotation.z = -0.12;
-  ball(door, 0xfc634b, -0.7, 1.08, 0.47, 0.12, 0.12, 0.075);
-  ball(door, 0x4270bf, -1.53, 1.46, 0.44, 0.112, 0.112, 0.078);
-  ball(door, 0xff7752, -1.49, -0.59, 0.43, 0.35, 0.32, 0.11);
-  ball(door, dark, -1.43, -0.27, 0.45, 0.05, 0.106, 0.05).rotation.z = -0.4;
-  ball(door, 0x377c36, -1.28, -0.26, 0.45, 0.177, 0.09, 0.06).rotation.z = 0.34;
-  box(door, 0xc6f5e1, -1.15, -1.74, 0.412, 0.53, 0.069, 0.03);
+    box(sideHandle, chrome, -2.18, y, 0.48, 0.14, 0.12, 0.25);
+  box(sideHandle, chrome, -2.18, 0.76, 0.61, 0.16, 1.25, 0.17, 0.07);
+
+  const doubleDoor = new Group();
+  door.add(doubleDoor);
+  box(doubleDoor, 0x151115, -1.23, 0.54, 0.42, 0.025, 3, 0.02);
+  for (const x of [-1.4, -1.06])
+    box(doubleDoor, chrome, x, 0.54, 0.53, 0.084, 1.98, 0.16);
+  box(doubleDoor, 0x151115, -1.23, -0.95, 0.42, 2.4, 0.039, 0.022);
+  const magnet = new Mesh(
+    new PlaneGeometry(0.86, 0.86),
+    new MeshBasicMaterial({ transparent: true }),
+  );
+  magnet.position.set(-0.65, 1.18, 0.43);
+  door.add(magnet);
+  const magnets = new Map();
+  let selectedTheme;
+  function style(theme) {
+    if (!theme || theme === selectedTheme) return;
+    selectedTheme = theme;
+    materials.get(mint).color.setHex(theme.enamel);
+    materials.get(foam).color.setHex(theme.interior);
+    materials.get(chrome).color.setHex(theme.trim);
+    for (const c of [0xb7e6dc, 0xc9f1e7, 0xc1ddd9, 0x9bd6d0]) {
+      materials
+        .get(c)
+        .color.copy(materials.get(foam).color)
+        .lerp(materials.get(mint).color, c === 0x9bd6d0 ? 0.7 : 0.32);
+    }
+    doubleDoor.visible = theme.id === "chef";
+    sideHandle.visible = !doubleDoor.visible;
+    if (!magnets.has(theme.icon)) {
+      const map = new TextureLoader().load(theme.icon, paint);
+      map.colorSpace = SRGBColorSpace;
+      magnets.set(theme.icon, map);
+    }
+    magnet.material.map = magnets.get(theme.icon);
+    magnet.material.needsUpdate = true;
+  }
   const contents = new Group();
   shell.add(contents);
   let signature = "",
@@ -126,8 +151,7 @@ export function fridge(container, select, toggle) {
     target = 0,
     openness = 0,
     previousFrame = 0,
-    raf = 0,
-    wide = false;
+    raf = 0;
   function food(p, i) {
     const g = new Group();
     contents.add(g);
@@ -211,7 +235,7 @@ export function fridge(container, select, toggle) {
     const w = container.clientWidth,
       h = container.clientHeight;
     if (!w || !h) return;
-    wide = container.classList.contains("expanded");
+
     const ratio = Math.min(window.devicePixelRatio, 2);
     if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio);
     if (
@@ -220,15 +244,16 @@ export function fridge(container, select, toggle) {
     )
       renderer.setSize(w, h);
 
-    const size = Math.max(5.25, ((3.83 + openness * 1.77) * h) / w);
+    const angleProgress = MathUtils.smoothstep(openness, 0, 1);
+    const size = Math.max(5.25, ((3.83 + angleProgress * 1.77) * h) / w);
     camera.top = size / 2;
     camera.bottom = -size / 2;
     camera.right = (size * w) / h / 2;
     camera.left = -camera.right;
     camera.updateProjectionMatrix();
-    shell.rotation.set(0.16, -0.49 + openness * 0.56 + turn, 0, "YXZ");
-    shell.position.x = -openness * 0.96;
-    poseDoor(door, openness);
+    shell.rotation.set(0.16, -0.49 + angleProgress * 0.56 + turn, 0, "YXZ");
+    shell.position.x = -angleProgress * 0.96;
+    poseDoor(door, angleProgress);
     renderer.render(scene, camera);
   }
   function frame(now) {
@@ -246,7 +271,8 @@ export function fridge(container, select, toggle) {
     contents.traverse((m) => m.geometry?.dispose());
     contents.clear();
   }
-  function update(products, opened) {
+  function update(products, opened, theme) {
+    style(theme);
     const next = JSON.stringify(products);
     if (next !== signature) {
       disposeFood();
@@ -269,7 +295,7 @@ export function fridge(container, select, toggle) {
     canvas.setPointerCapture(e.pointerId);
   };
   canvas.onpointermove = (e) => {
-    if (!drag || !wide) return;
+    if (!drag) return;
     turn = MathUtils.clamp(
       drag.start + (e.clientX - drag.x) / 150,
       -0.87,
@@ -283,7 +309,7 @@ export function fridge(container, select, toggle) {
     const distance = Math.hypot(e.clientX - drag.x, e.clientY - drag.y);
     drag = null;
     if (distance > 6) return;
-    if (!wide || !isOpen) return toggle();
+    if (!isOpen) return toggle();
     const rect = canvas.getBoundingClientRect(),
       ray = new Raycaster();
     ray.setFromCamera(

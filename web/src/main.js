@@ -1,3 +1,4 @@
+import { pop } from "./motion.js";
 import "@fontsource-variable/manrope/index.css";
 import { dashboard, draw, badge, foodIcon } from "./dashboard.js";
 import { lockScreen } from "./lock.js";
@@ -15,7 +16,8 @@ const local =
     import.meta.env.VITE_DEMO !== "true" &&
     !import.meta.env.VITE_FIREBASE_CONFIG);
 let store, firebaseStore;
-import { clean, days, meals } from "./model.js";
+import { appearance } from "./themes.js";
+import { clean, days, meals, hash } from "./model.js";
 import { editor } from "./scanner.js";
 
 const $ = (id) => document.getElementById(id);
@@ -59,10 +61,16 @@ const open = editor(
   write,
   () => store,
 );
+const loadTheme = appearance($);
+loadTheme(sample ? "demo" : local ? "local" : "guest");
 const dash = dashboard($, node, button, open, render);
 if (local && !sample)
   $("logout").firstElementChild.dataset.lucide = "lock-keyhole";
 draw();
+$("quickScan").onclick = () => {
+  open();
+  $("scan").click();
+};
 $("add").onclick = () => open();
 $("remove").onclick = () => open(null, true);
 function tab(id) {
@@ -73,13 +81,15 @@ function tab(id) {
   }[id];
   document.querySelector("nav").hidden = false;
   window.scrollTo(0, 0);
-  for (const b of document.querySelectorAll("nav button")) {
+  for (const b of document.querySelectorAll("nav [data-tab]")) {
     const active = b.dataset.tab === id;
     b.setAttribute("aria-pressed", active);
     $(b.dataset.tab).hidden = !active;
     b.onclick = () => tab(b.dataset.tab);
   }
 }
+let quantities = new Map(),
+  bought = new Set();
 function render() {
   stock.sort((a, b) => days(a) - days(b) || a.name.localeCompare(b.name));
   dash.update(stock, courses);
@@ -117,6 +127,8 @@ function render() {
       node("b", p.qty),
       button("+", () => adjust(1)),
     );
+    if (quantities.has(p.id) && quantities.get(p.id) !== p.qty)
+      step.classList.add("changed");
     const actions = node("div", "");
     actions.className = "mini";
     function control(icon, label, fn) {
@@ -140,6 +152,8 @@ function render() {
     a.append(info, badge(p, node), step, actions);
     list.append(a);
   }
+  for (const count of list.querySelectorAll(".changed b")) pop(count);
+  quantities = new Map(stock.map((p) => [p.id, p.qty]));
   $("numLots").textContent = list.children.length;
   if (!list.children.length) {
     const empty = node("div", "");
@@ -205,6 +219,9 @@ function render() {
     }
     $("ideas").append(a);
   }
+  $("mealTitle").textContent =
+    $("ideas").querySelector("article strong")?.textContent ?? "";
+  $("tonight").hidden = !$("mealTitle").textContent;
   if (!$("ideas").children.length)
     $("ideas").append(node("p", "Aucune suggestion pour ce stock."));
   $("items").replaceChildren();
@@ -213,10 +230,16 @@ function render() {
   )) {
     const a = node("article", "");
     a.className = "row";
+    const check = button("", () =>
+      write(() => store.shopping(c.name, !c.done)),
+    );
+    const tick = node("span", c.done ? "✓" : "");
+    tick.className = "tick";
+    tick.setAttribute("aria-hidden", "true");
+    check.setAttribute("aria-pressed", c.done);
+    check.append(tick, node("span", c.name));
     a.append(
-      button((c.done ? "☑ " : "☐ ") + c.name, () =>
-        write(() => store.shopping(c.name, !c.done)),
-      ),
+      check,
       button("Retirer", () => write(() => store.shopping(c.name, false, true))),
     );
     if (c.done) {
@@ -225,7 +248,9 @@ function render() {
       a.insertBefore(pack, a.lastChild);
     }
     $("items").append(a);
+    if (c.done && !bought.has(c.name)) pop(tick);
   }
+  bought = new Set(courses.filter((c) => c.done).map((c) => c.name));
   draw();
   if (!courses.length) $("items").append(node("p", "Liste vide"));
 }
@@ -238,6 +263,7 @@ $("buy").onsubmit = (e) => {
       $("buy").reset();
     });
 };
+$("tonight").onclick = () => tab("recipes");
 $("cook").onclick = () => {
   $("rescue").checked = stock.some((p) => days(p) >= 0 && days(p) <= 3);
   tab("recipes");
@@ -343,6 +369,7 @@ function migration(householdId) {
 function reset() {
   session++;
   dash.reset();
+  loadTheme("guest");
   document.querySelector("nav").hidden = true;
   $("sync").textContent = "";
   subscriptions.forEach((stop) => stop());
@@ -391,6 +418,9 @@ async function connect(user, signOut) {
   const token = session;
   let household;
   try {
+    const scope = await hash(user.uid);
+    if (token !== session) return;
+    loadTheme("user-" + scope);
     household = await firebaseStore.findHousehold(user.uid, user.email);
   } catch (error) {
     if (token === session)

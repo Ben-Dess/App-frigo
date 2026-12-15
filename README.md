@@ -4,6 +4,12 @@
 
 Le tableau de bord additionne les unités et permet de filtrer par emplacement ou par date. Ouvrir la vue 3D pour parcourir les lots du frigo par groupes de douze, du plus urgent au moins urgent. Les anneaux orange signalent les dates à surveiller. Toucher un produit ou son nom pour le modifier. Les formes sont illustratives. Sur un appareil sans WebGL 2, la liste reste disponible. Le rendu utilise Three.js sur l’appareil.
 
+## Apparence
+
+Dans **Thèmes**, choisir Cuisine de famille (par défaut), Atelier du chef, Tokyo Kitchen, Diner rétro ou Pixel cuisine. Le choix du compte reste sur cet appareil. Sur un autre téléphone ou après effacement des données du site, il faut sélectionner le thème à nouveau. L’écran de connexion et la démonstration ont chacun leur préférence. Le stock partagé reste identique pour les membres du foyer.
+
+La vue 3D se charge à la demande. Les transitions, les effets du changement de décor et les animations des quantités et des courses suivent le réglage de réduction des animations de l’appareil. Les polices sont hébergées avec le site ([licences](fonts-LICENSE.txt)).
+
 ## Modes de stockage
 
 - **Sur cet appareil** conserve le stock et les courses dans ce navigateur, sans synchronisation. Choisir une phrase secrète unique de 12 caractères minimum. **Aucune récupération en cas d’oubli.** La conserver dans un gestionnaire de mots de passe. Le cadenas verrouille immédiatement la session. Le verrouillage intervient aussi après cinq minutes sans interaction.

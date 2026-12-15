@@ -18,7 +18,7 @@ self.addEventListener("fetch", (event) => {
     return;
   const path = url.pathname.slice(base.pathname.length);
   if (
-    !/^(?:index\.html|assets\/[\w.-]+\.(?:css|js|woff2)|icon(?:-192|-512)?\.(?:svg|png)|manifest\.webmanifest|fridge\.webp)?$/.test(
+    !/^(?:index\.html|assets\/[\w.-]+\.(?:css|js|woff2|webp|svg)|icon(?:-192|-512)?\.(?:svg|png)|manifest\.webmanifest|fridge\.webp)?$/.test(
       path,
     )
   )

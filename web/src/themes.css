@@ -1,0 +1,140 @@
+@font-face {
+  font-family: "Fraunces";
+  font-weight: 800;
+  font-display: swap;
+  src: url("@fontsource/fraunces/files/fraunces-latin-800-normal.woff2")
+    format("woff2");
+}
+@font-face {
+  font-family: "Bodoni Moda";
+  font-weight: 700;
+  font-display: swap;
+  src: url("@fontsource/bodoni-moda/files/bodoni-moda-latin-700-normal.woff2")
+    format("woff2");
+}
+@font-face {
+  font-family: "Fredoka";
+  font-weight: 700;
+  font-display: swap;
+  src: url("@fontsource/fredoka/files/fredoka-latin-700-normal.woff2")
+    format("woff2");
+}
+@font-face {
+  font-family: "Lobster";
+  font-weight: 400;
+  font-display: swap;
+  src: url("@fontsource/lobster/files/lobster-latin-400-normal.woff2")
+    format("woff2");
+}
+@font-face {
+  font-family: "Pixelify Sans";
+  font-weight: 700;
+  font-display: swap;
+  src: url("@fontsource/pixelify-sans/files/pixelify-sans-latin-700-normal.woff2")
+    format("woff2");
+}
+
+:root,
+[data-theme="famille"] {
+  color-scheme: light;
+  --paper: #fff8ec;
+  --surface: #fffdf7;
+  --ink: #301e19;
+  --muted: #715b4f;
+  --line: #e6d5bd;
+  --mint: #f6ead7;
+  --pine: #83192b;
+  --on-primary: #fffaf0;
+  --banner: #fff6e2;
+  --cold: #29635a;
+  --dry: #b56919;
+  --focus: #14776a;
+  --error: #ab3026;
+  --display: "Fraunces", Georgia, serif;
+  --weight: 800;
+  --kitchen: 0% 0%;
+}
+[data-theme="chef"] {
+  color-scheme: dark;
+  --paper: #141314;
+  --surface: #211f20;
+  --ink: #fff1df;
+  --muted: #d0bbab;
+  --line: #4e4039;
+  --mint: #392d28;
+  --pine: #ffbd8b;
+  --on-primary: #2c160c;
+  --banner: #fff1df;
+  --cold: #a4bfda;
+  --dry: #e59568;
+  --focus: #ffc697;
+  --error: #ffa496;
+  --display: "Bodoni Moda", Georgia, serif;
+  --weight: 700;
+  --kitchen: 100% 0%;
+}
+[data-theme="tokyo"] {
+  color-scheme: light;
+  --paper: #fff3f4;
+  --surface: #fffafb;
+  --ink: #49182a;
+  --muted: #814d60;
+  --line: #eed1da;
+  --mint: #fce0e7;
+  --pine: #9d3051;
+  --on-primary: white;
+  --banner: #461329;
+  --cold: #915489;
+  --dry: #c65c47;
+  --focus: #af2257;
+  --error: #ab3026;
+  --display: "Fredoka", sans-serif;
+  --weight: 700;
+  --kitchen: 0% 50%;
+}
+[data-theme="diner"] {
+  color-scheme: light;
+  --paper: #fff6e8;
+  --surface: #fffdf6;
+  --ink: #242022;
+  --muted: #685453;
+  --line: #dfcdba;
+  --mint: #d6f4f0;
+  --pine: #b31222;
+  --on-primary: white;
+  --banner: #99101b;
+  --cold: #097873;
+  --dry: #ac641a;
+  --focus: #097873;
+  --error: #ab3026;
+  --display: "Lobster", cursive;
+  --weight: 400;
+  --kitchen: 100% 50%;
+}
+[data-theme="pixel"] {
+  color-scheme: dark;
+  --paper: #181336;
+  --surface: #241b48;
+  --ink: #fffae4;
+  --muted: #d2c8f2;
+  --line: #51407d;
+  --mint: #392b67;
+  --pine: #68ffdb;
+  --on-primary: #181336;
+  --banner: #fff9dc;
+  --cold: #c699ff;
+  --dry: #ffd855;
+  --focus: #ffd855;
+  --error: #ffb6c3;
+  --display: "Pixelify Sans", monospace;
+  --weight: 700;
+  --kitchen: 0% 100%;
+}
+/* Chaque case de la planche contient un décor complet au format 2:1. */
+.kitchen {
+  display: block;
+  aspect-ratio: 2;
+  background-image: url("./themes/kitchens.webp");
+  background-position: var(--kitchen);
+  background-size: 201% 302%;
+}

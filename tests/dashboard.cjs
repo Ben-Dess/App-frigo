@@ -20,7 +20,8 @@ const { chromium } = require("playwright-core");
         p.on("pageerror", (e) => errors.push(e.message));
         p.setDefaultTimeout(12000);
         await p.goto("http://127.0.0.1:5187/?demo");
-        await p.waitForSelector(webgl ? "#model canvas" : "#model img");
+        await p.waitForSelector("#expand");
+        assert.equal(await p.locator("#model canvas").count(), 0);
         assert.equal(await p.textContent("#count"), "29");
         assert.equal(await p.textContent("#urgent"), "3");
         assert(
@@ -28,6 +29,32 @@ const { chromium } = require("playwright-core");
             () => document.documentElement.scrollWidth <= innerWidth,
           ),
         );
+
+        const palette = "nav [data-appearance]";
+        const skin = () => p.getAttribute("html", "data-theme");
+        assert.equal(await skin(), "famille");
+        for (const id of ["chef", "tokyo", "diner", "famille", "pixel"]) {
+          await p.click(palette);
+          await p.click('#themeList [data-theme="' + id + '"]');
+          assert.equal(await skin(), id);
+          assert.equal(await p.textContent("#count"), "29");
+          assert(
+            await p.evaluate(async () => {
+              await document.fonts.ready;
+              return (
+                document.documentElement.scrollWidth <= innerWidth &&
+                !document.querySelector(".spark") &&
+                !document.getAnimations().length
+              );
+            }),
+          );
+        }
+        await p.reload();
+        await p.waitForSelector("#home");
+        assert.equal(await skin(), "pixel");
+        await p.click("#tonight");
+        assert(await p.isVisible("#recipes"));
+        await p.click('[data-tab="inventory"]');
         await p.click("#calendar button:first-child");
         assert.equal(await p.locator("#list article").count(), 1);
         await p.click("#cook");
@@ -44,6 +71,7 @@ const { chromium } = require("playwright-core");
         await p.reload();
         await p.click("#expand");
         await p.waitForSelector("#viewer[open]");
+        await p.waitForSelector(webgl ? "#model canvas" : "#model.fallback");
         assert.equal(await p.locator("#shelves button").count(), 6);
         if (webgl) {
           await p.click("#door");
@@ -67,6 +95,15 @@ const { chromium } = require("playwright-core");
         await p.reload();
         await p.waitForSelector("#home");
         assert.equal(await p.textContent("#count"), "29");
+
+        await p.emulateMedia({ reducedMotion: "no-preference" });
+        await p.click(palette);
+        await p.click('#themeList [data-theme="tokyo"]');
+        assert.equal(await p.locator(".spark").count(), 5);
+        await p.waitForSelector(".spark", { state: "detached" });
+        await p.click("#quickScan");
+        assert(await p.isVisible("#editor"));
+        await p.click("#close");
         assert.deepEqual(errors, []);
         console.log("Dashboard, mode exemple et sélection avec WebGL =", webgl);
       } finally {

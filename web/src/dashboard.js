@@ -1,6 +1,9 @@
+import { pop } from "./motion.js";
+import { currentTheme } from "./themes.js";
 import { days } from "./model.js";
 import {
   createIcons,
+  Palette,
   ShieldCheck,
   Download,
   LockKeyhole,
@@ -29,6 +32,7 @@ import {
   PackageOpen,
 } from "lucide";
 const icons = {
+  Palette,
   ShieldCheck,
   Download,
   LockKeyhole,
@@ -140,20 +144,24 @@ export function dashboard($, node, button, edit, render) {
   };
   function update3d() {
     const expanded = viewer.open;
+    if (!expanded) return;
     const products = frigo.slice(offset, offset + 12);
-    if (model) model.update(products, expanded && opened);
-    else if (!loading && !box.children.length) {
+    if (model) model.update(products, opened, currentTheme());
+    else if (!loading && !box.classList.contains("fallback")) {
       loading = true;
       import("./fridge.js")
         .then(({ fridge }) => {
           model = fridge(box, select, () => expandedView());
-          model.update(frigo.slice(offset, offset + 12), viewer.open && opened);
+          if (viewer.open)
+            model.update(
+              frigo.slice(offset, offset + 12),
+              opened,
+              currentTheme(),
+            );
         })
         .catch(() => {
-          const img = new Image();
-          img.src = "./fridge.webp";
-          img.alt = "Réfrigérateur";
-          box.append(img);
+          box.replaceChildren();
+          box.classList.add("kitchen", "fallback");
           $("hint").textContent =
             "3D indisponible sur cet appareil. Sélectionne un produit ci-dessous.";
           $("door").hidden = true;
@@ -163,7 +171,6 @@ export function dashboard($, node, button, edit, render) {
           loading = false;
         });
     }
-    if (!expanded) return;
     $("door").textContent = opened ? "Fermer la porte" : "Ouvrir la porte";
     $("previous").disabled = offset === 0;
     $("next").disabled = offset + 12 >= frigo.length;
@@ -184,8 +191,6 @@ export function dashboard($, node, button, edit, render) {
     if (viewer.open) {
       opened = !opened;
     } else {
-      $("space").append(box);
-      box.classList.add("expanded");
       viewer.showModal();
       opened = true;
     }
@@ -196,8 +201,7 @@ export function dashboard($, node, button, edit, render) {
   $("close3d").onclick = () => viewer.close();
   viewer.onclose = () => {
     offset = 0;
-    $("expand").before(box);
-    box.classList.remove("expanded");
+    model?.update([], false);
     $("shelves").replaceChildren();
     update3d();
   };
@@ -237,16 +241,19 @@ export function dashboard($, node, button, edit, render) {
       });
       const sum = (a) => a.reduce((s, p) => s + p.qty, 0);
       const total = sum(stock);
+      const changed = $("count").textContent !== String(total);
       $("count").textContent = total;
+      if (changed) pop($("count"));
+      $("count").classList.toggle("large", total >= 100);
       $("units").textContent = total > 1 ? "articles" : "article";
-      $("distribution").replaceChildren();
+
       $("zones").replaceChildren(
         ...zones.map((zone, i) => {
           const n = sum(stock.filter((p) => p.zone === zone));
-          const bar = node("span", "");
+          const bar = $("distribution").children[i] ?? node("span", "");
           bar.className = "zone" + i;
           bar.style.width = (total ? (100 * n) / total : 0) + "%";
-          $("distribution").append(bar);
+          if (!bar.isConnected) $("distribution").append(bar);
           const btn = button("", () => filter(i + 1, true));
           const icon = node("i", "");
           icon.dataset.lucide = zoneIcons[i];
@@ -344,14 +351,16 @@ export function dashboard($, node, button, edit, render) {
         $("expiring").append(el);
       }
       const remaining = courses.filter((c) => !c.done).length;
+      const newTask = remaining > Number($("todo").textContent);
       $("todo").textContent = remaining || "";
+      if (newTask) pop($("todo"));
       $("checked").max = courses.length || 1;
       $("checked").value = courses.length - remaining;
       $("progress").textContent =
         remaining + " à acheter sur " + courses.length;
       frigo = stock.filter((p) => p.zone === "Frigo");
       if (offset >= frigo.length) offset = 0;
-      if (!$("home").hidden || model) update3d();
+      if (viewer.open) update3d();
     },
   };
 }

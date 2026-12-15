@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" data-theme="famille">
   <head>
     <meta charset="utf-8" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#144d40" />
+    <meta name="theme-color" content="#fff8ec" />
     <title>Mon Frigo</title>
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" />
@@ -15,7 +15,13 @@
     <main>
       <header>
         <div class="brand">
-          <img src="./icon.svg" width="42" height="42" alt="" />Mon Frigo
+          <img
+            class="emblem"
+            src="./src/themes/famille.svg"
+            width="42"
+            height="42"
+            alt=""
+          />Mon Frigo
         </div>
         <nav hidden>
           <button data-tab="inventory">
@@ -24,17 +30,40 @@
           <button data-tab="shopping">
             <i data-lucide="shopping-basket"></i>Courses <b id="todo"></b>
           </button>
-          <button data-tab="recipes">
+          <button id="quickScan" aria-label="Scanner pour ajouter">
+            <i data-lucide="scan-line"></i></button
+          ><button data-tab="recipes">
             <i data-lucide="chef-hat"></i>Recettes
+          </button>
+          <button data-appearance aria-haspopup="dialog">
+            <i data-lucide="palette"></i>Thèmes
           </button>
         </nav>
         <div class="status">
+          <button
+            id="entryTheme"
+            data-appearance
+            aria-label="Thèmes"
+            aria-haspopup="dialog"
+          >
+            <i data-lucide="palette"></i>
+          </button>
           <small id="sync"></small
           ><button aria-label="Déconnexion" id="logout" hidden>
             <i data-lucide="log-out"></i>
           </button>
         </div>
       </header>
+      <dialog id="appearance" aria-labelledby="themeTitle">
+        <div class="row">
+          <h2 id="themeTitle">Choisis ta cuisine</h2>
+          <button class="light" id="closeTheme" aria-label="Fermer">
+            <i data-lucide="x"></i>
+          </button>
+        </div>
+        <p id="themeNote" role="status"></p>
+        <div id="themeList"></div>
+      </dialog>
       <p id="msg" role="status"></p>
       <form id="vault" class="card" hidden>
         <div class="seal"><i data-lucide="shield-check"></i></div>
@@ -67,7 +96,14 @@
         <a href="?demo">Essayer avec des produits fictifs</a>
       </form>
       <section id="login" class="card" hidden>
-        <img src="./icon.svg" width="68" height="68" alt="" />
+        <div class="kitchen welcome" aria-hidden="true"></div>
+        <img
+          class="emblem"
+          src="./src/themes/famille.svg"
+          width="68"
+          height="68"
+          alt=""
+        />
         <h2>Bon retour !</h2>
         <p>Retrouve le stock et les courses du foyer.</p>
         <button id="googleLogin" type="button">Continuer avec Google</button>
@@ -108,20 +144,6 @@
           Exemple interactif · Les changements sont temporaires.
           <a href="./">Quitter</a>
         </div>
-        <details id="sharing" class="card" hidden>
-          <summary>Partager mon frigo</summary>
-          <p id="sharingStatus" role="status"></p>
-          <button id="createInvite" type="button">Générer un code</button>
-          <label id="inviteLabel" hidden
-            >Code à partager<input id="inviteCode" readonly
-          /></label>
-          <button id="copyInvite" type="button" class="outline" hidden>
-            Copier le code
-          </button>
-          <button id="removeGuest" type="button" class="outline" hidden>
-            Retirer l’accès du membre
-          </button>
-        </details>
         <section id="migration" hidden>
           <h3>Ancien stock sur cet appareil</h3>
           <p id="details"></p>
@@ -133,64 +155,27 @@
           /></label>
           <button id="migrate">Importer</button>
         </section>
-        <details id="backupImport" class="card" hidden>
-          <summary>Importer une sauvegarde chiffrée</summary>
-          <form id="cloudRestore">
-            <label
-              >Fichier JSON<input
-                id="cloudBackupFile"
-                type="file"
-                accept=".json,application/json"
-                required
-            /></label>
-            <label
-              >Phrase secrète de la sauvegarde<input
-                id="cloudBackupSecret"
-                type="password"
-                autocomplete="off"
-                required
-            /></label>
-            <button type="submit">Importer dans le stock partagé</button>
-            <p id="cloudBackupStatus" role="status"></p>
-          </form>
-        </details>
-        <details id="backupExport" class="card" hidden>
-          <summary>Télécharger une sauvegarde chiffrée</summary>
-          <form id="cloudExport">
-            <label>
-              Phrase secrète de la sauvegarde (12 caractères minimum)
-              <input
-                id="cloudExportSecret"
-                type="password"
-                minlength="12"
-                autocomplete="new-password"
-                required
-              />
-            </label>
-            <button type="submit">Télécharger le fichier JSON</button>
-            <p id="cloudExportStatus" role="status"></p>
-          </form>
-        </details>
-
         <section id="inventory">
           <div class="dashboard">
-            <div class="hero">
-              <div class="stats">
-                <span class="overline">En réserve</span>
-                <h2>
-                  <span id="count"></span> <span id="units">articles</span>
-                </h2>
-                <div id="distribution"></div>
-                <div id="zones"></div>
+            <div class="overview">
+              <div class="hero">
+                <div class="kitchen" aria-hidden="true"></div>
+                <div class="stats">
+                  <span class="overline">En stock</span>
+                  <h2>
+                    <span id="count"></span> <span id="units">articles</span>
+                  </h2>
+                </div>
+                <div class="stage">
+                  <button id="expand"><i data-lucide="box"></i>Vue 3D</button>
+                </div>
               </div>
-              <div class="stage">
-                <div id="model"></div>
-                <button id="expand"><i data-lucide="box"></i>Vue 3D</button>
-              </div>
+              <div id="distribution"></div>
+              <div id="zones"></div>
             </div>
             <div class="card alerts">
               <h2>
-                <i data-lucide="clock-3"></i> Dates à surveiller
+                <i data-lucide="clock-3"></i> À finir vite
                 <span id="urgent"></span>
               </h2>
               <div id="expiring"></div>
@@ -199,6 +184,11 @@
               </button>
             </div>
           </div>
+          <button id="tonight" hidden>
+            <i data-lucide="chef-hat"></i
+            ><span><small>Ce soir</small><strong id="mealTitle"></strong></span
+            ><i data-lucide="arrow-right"></i>
+          </button>
           <section id="week" class="card">
             <div class="row">
               <h2>Les 7 prochains jours</h2>
@@ -233,7 +223,7 @@
               <i data-lucide="x"></i>
             </button>
           </div>
-          <div id="space"></div>
+          <div id="space"><div id="model"></div></div>
           <small id="hint"
             >Fais glisser pour tourner. Touche un produit pour le
             modifier.</small
@@ -276,6 +266,58 @@
           >
           <div id="ideas"></div>
         </section>
+        <details id="sharing" class="card" hidden>
+          <summary>Partager mon frigo</summary>
+          <p id="sharingStatus" role="status"></p>
+          <button id="createInvite" type="button">Générer un code</button>
+          <label id="inviteLabel" hidden
+            >Code à partager<input id="inviteCode" readonly
+          /></label>
+          <button id="copyInvite" type="button" class="outline" hidden>
+            Copier le code
+          </button>
+          <button id="removeGuest" type="button" class="outline" hidden>
+            Retirer l’accès du membre
+          </button>
+        </details>
+        <details id="backupImport" class="card" hidden>
+          <summary>Importer une sauvegarde chiffrée</summary>
+          <form id="cloudRestore">
+            <label
+              >Fichier JSON<input
+                id="cloudBackupFile"
+                type="file"
+                accept=".json,application/json"
+                required
+            /></label>
+            <label
+              >Phrase secrète de la sauvegarde<input
+                id="cloudBackupSecret"
+                type="password"
+                autocomplete="off"
+                required
+            /></label>
+            <button type="submit">Importer dans le stock partagé</button>
+            <p id="cloudBackupStatus" role="status"></p>
+          </form>
+        </details>
+        <details id="backupExport" class="card" hidden>
+          <summary>Télécharger une sauvegarde chiffrée</summary>
+          <form id="cloudExport">
+            <label>
+              Phrase secrète de la sauvegarde (12 caractères minimum)
+              <input
+                id="cloudExportSecret"
+                type="password"
+                minlength="12"
+                autocomplete="new-password"
+                required
+              />
+            </label>
+            <button type="submit">Télécharger le fichier JSON</button>
+            <p id="cloudExportStatus" role="status"></p>
+          </form>
+        </details>
       </div>
       <dialog id="editor">
         <div class="row">
