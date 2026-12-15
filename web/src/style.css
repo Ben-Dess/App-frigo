@@ -1632,3 +1632,22 @@ input::placeholder {
   color: #70ffea;
   text-shadow: 2px 2px #411c93;
 }
+#recipeNote,
+#matches {
+  margin: 12px 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+#ideas article strong {
+  font: var(--weight) 21px var(--display);
+}
+#ideas article div {
+  margin: 8px 0;
+  font-size: 15px;
+}
+#ideas article small {
+  color: var(--ink);
+}
+#ideas {
+  margin-top: 0;
+}

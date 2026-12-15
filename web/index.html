@@ -255,7 +255,19 @@
           <div id="items"></div>
         </section>
         <section id="recipes" hidden>
-          <h2>Avec les produits disponibles</h2>
+          <h2>Recettes pour deux</h2>
+          <p id="recipeNote">
+            Classées selon ton stock. Vérifie les quantités et les étiquettes
+            des produits composés. Prévois huile, sel et poivre.
+          </p>
+          <input
+            type="search"
+            id="recipeQuery"
+            placeholder="Plat ou ingrédient…"
+            aria-label="Rechercher une recette"
+          /><label
+            ><input id="vegan" type="checkbox" /> Véganes uniquement</label
+          >
           <label
             ><input id="veggie" type="checkbox" /> Végétariennes
             uniquement</label
@@ -264,6 +276,7 @@
             ><input id="rescue" type="checkbox" /> Utiliser les produits à date
             proche</label
           >
+          <p id="matches" role="status"></p>
           <div id="ideas"></div>
         </section>
         <details id="sharing" class="card" hidden>

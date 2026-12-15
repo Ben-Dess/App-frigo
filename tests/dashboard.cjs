@@ -87,6 +87,13 @@ const { chromium } = require("playwright-core");
         assert.equal(await p.locator("#list article").count(), 3);
         await p.click("[data-tab=recipes]");
         await p.check("#veggie");
+        await p.uncheck("#rescue");
+        await p.check("#vegan");
+        assert.equal(await p.locator("#ideas article").count(), 25);
+        await p.fill("#recipeQuery", "dahl");
+        assert.equal(await p.locator("#ideas article").count(), 1);
+        await p.fill("#recipeQuery", "");
+        await p.uncheck("#vegan");
         assert(!/poulet/i.test(await p.textContent("#ideas")));
         assert.equal(
           await p.evaluate(() => localStorage.getItem("frigo-v1")),

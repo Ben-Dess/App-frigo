@@ -181,11 +181,16 @@ function render() {
     list.append(empty);
   }
   $("ideas").replaceChildren();
-  for (const m of meals(stock, $("veggie").checked)) {
+  const normalize = (t) =>
+    clean(t).normalize("NFD").replace(/\p{M}/gu, "").replaceAll("œ", "oe");
+  const query = normalize($("recipeQuery").value);
+  for (const m of meals(stock, $("veggie").checked, $("vegan").checked, true)) {
+    if (!normalize(m.title + " " + m.portions).includes(query)) continue;
     if ($("rescue").checked && !m.urgent.length) continue;
     const a = node("article", "");
     a.append(
       node("strong", m.title),
+      node("small", m.time + " min · " + m.diet),
       node(
         "p",
         m.missing.length
@@ -203,7 +208,7 @@ function render() {
       tip.className = "priority";
       a.append(tip);
     }
-    a.append(explanation);
+    a.append(node("div", m.portions), explanation);
     for (const ingredient of m.missing) {
       const exists = courses.some(
         (c) => clean(c.name) === clean(ingredient) && !c.done,
@@ -219,11 +224,16 @@ function render() {
     }
     $("ideas").append(a);
   }
+  $("matches").textContent =
+    $("ideas").children.length +
+    ($("ideas").children.length === 1 ? " recette" : " recettes");
   $("mealTitle").textContent =
     $("ideas").querySelector("article strong")?.textContent ?? "";
   $("tonight").hidden = !$("mealTitle").textContent;
   if (!$("ideas").children.length)
-    $("ideas").append(node("p", "Aucune suggestion pour ce stock."));
+    $("ideas").append(
+      node("p", "Aucun résultat. Essaie de retirer un filtre."),
+    );
   $("items").replaceChildren();
   for (const c of courses.sort(
     (a, b) => Number(a.done) - Number(b.done) || a.name.localeCompare(b.name),
@@ -269,7 +279,8 @@ $("cook").onclick = () => {
   tab("recipes");
   render();
 };
-for (const id of ["search", "veggie", "rescue"]) $(id).oninput = render;
+for (const id of ["search", "veggie", "vegan", "recipeQuery", "rescue"])
+  $(id).oninput = render;
 async function importRows([products, localCourses], token) {
   for (const { id, ...product } of products) {
     if (token !== session) return false;
@@ -379,7 +390,8 @@ function reset() {
   $("editor").close();
   $("home").hidden = $("migration").hidden = true;
   $("search").value = "";
-  $("rescue").checked = $("veggie").checked = false;
+  $("recipeQuery").value = "";
+  $("rescue").checked = $("vegan").checked = $("veggie").checked = false;
   $("migrate").onclick = null;
   $("backupImport").hidden = true;
   $("backupImport").open = false;

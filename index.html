@@ -11,8 +11,8 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <script type="module" crossorigin src="./assets/index-CjBX06m0.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-B4K3rnY8.css">
+    <script type="module" crossorigin src="./assets/index-CIxy1HFB.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-CmBsihx1.css">
   </head>
   <body>
     <main>
@@ -258,7 +258,19 @@
           <div id="items"></div>
         </section>
         <section id="recipes" hidden>
-          <h2>Avec les produits disponibles</h2>
+          <h2>Recettes pour deux</h2>
+          <p id="recipeNote">
+            Classées selon ton stock. Vérifie les quantités et les étiquettes
+            des produits composés. Prévois huile, sel et poivre.
+          </p>
+          <input
+            type="search"
+            id="recipeQuery"
+            placeholder="Plat ou ingrédient…"
+            aria-label="Rechercher une recette"
+          /><label
+            ><input id="vegan" type="checkbox" /> Véganes uniquement</label
+          >
           <label
             ><input id="veggie" type="checkbox" /> Végétariennes
             uniquement</label
@@ -267,6 +279,7 @@
             ><input id="rescue" type="checkbox" /> Utiliser les produits à date
             proche</label
           >
+          <p id="matches" role="status"></p>
           <div id="ideas"></div>
         </section>
         <details id="sharing" class="card" hidden>

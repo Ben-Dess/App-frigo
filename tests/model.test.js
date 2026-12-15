@@ -59,3 +59,24 @@ test("anti-gaspi : fruits entiers, priorité et exclusion des dates dépassées"
   assert.deepEqual(smoothie.urgent, ["Yaourt nature"]);
   assert.deepEqual(smoothie.missing, ["Banane"]);
 });
+test("catalogue pour deux et filtre végan", () => {
+  const all = meals([], false, false, true);
+  assert.equal(new Set(all.map((m) => m.title)).size, 41);
+  assert(
+    all.every(
+      (m) =>
+        m.time > 0 &&
+        m.portions &&
+        m.method &&
+        !m.missing.some((i) => i.includes("?")),
+    ),
+  );
+  const plant = meals(
+    [{ ...p, name: "Pâtes aux œufs", date: "" }],
+    false,
+    true,
+    true,
+  );
+  assert.equal(plant.length, 25);
+  assert(plant.every((m) => m.diet === "Végan" && m.score === 0));
+});
