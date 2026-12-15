@@ -82,3 +82,16 @@ test("catalogue pour deux et filtre végan", () => {
   assert.equal(plant.length, 25);
   assert(plant.every((m) => m.diet === "Végan" && m.score === 0));
 });
+import { preferredCamera } from "../web/src/camera.js";
+test("objectif principal devant ultra grand-angle, frontal et téléobjectif", () => {
+  const list = [
+    "Caméra avant",
+    "Caméra arrière ultra grand-angle",
+    "Back Telephoto Camera",
+    "Back Camera",
+    "Caméra arrière principale",
+  ].map((label) => ({ label }));
+  assert.equal(preferredCamera(list), list[4]);
+  assert.equal(preferredCamera(list.slice(0, 4)), list[3]);
+  assert.equal(preferredCamera(list.slice(0, 3)), undefined);
+});

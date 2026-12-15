@@ -348,6 +348,12 @@
             <button type="button" id="scan">Scanner</button
             ><button type="button" class="light" id="lookup">Identifier</button>
           </div>
+          <label id="cameraLabel" hidden
+            >Objectif<select id="cameraChoice"></select
+          ></label>
+          <label id="zoomLabel" hidden
+            >Zoom<input id="cameraZoom" type="range"
+          /></label>
           <video id="video" hidden playsinline muted></video
           ><button type="button" id="stop" hidden>Arrêter la caméra</button>
           <p id="feedback" role="status"></p>

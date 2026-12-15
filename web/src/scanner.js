@@ -1,3 +1,10 @@
+import {
+  capture,
+  cameras,
+  preferredCamera,
+  savedCamera,
+  rememberCamera,
+} from "./camera.js";
 import { days } from "./model.js";
 
 export function editor($, stock, write, store) {
@@ -11,6 +18,9 @@ export function editor($, stock, write, store) {
   const feedback = (t) => ($("feedback").textContent = t);
   function stop() {
     version++;
+    release();
+    $("cameraLabel").hidden = $("zoomLabel").hidden = true;
+    $("cameraZoom").oninput = null;
     reader?.reset();
     reader = null;
     $("video").hidden = $("stop").hidden = true;
@@ -93,33 +103,106 @@ export function editor($, stock, write, store) {
     }
   }
   $("lookup").onclick = lookup;
-  $("scan").onclick = async () => {
+  let stream;
+  function release() {
+    stream?.getTracks().forEach((t) => t.stop());
+    stream = null;
+  }
+  $("cameraChoice").onchange = () => start($("cameraChoice").value);
+  $("scan").onclick = () => start();
+  async function start(manual) {
     stop();
+    feedback("");
     const token = version;
+    const valid = () => version === token && dialog.open && !document.hidden;
+    async function acquire(id) {
+      const next = await capture(id);
+      if (!valid()) {
+        next.getTracks().forEach((t) => t.stop());
+        return false;
+      }
+      stream = next;
+      return true;
+    }
     try {
       const { BrowserMultiFormatReader } = await import("@zxing/library");
-      if (version !== token) return;
-      const camera = (reader = new BrowserMultiFormatReader());
-      $("video").hidden = $("stop").hidden = false;
-      await camera.decodeFromConstraints(
-        { video: { facingMode: { ideal: "environment" } }, audio: false },
-        "video",
-        (r) => {
-          if (r && reader === camera) {
-            $("code").value = r.getText();
-            photo = "";
-            lookup();
-          }
-        },
+      if (!valid()) return;
+      $("stop").hidden = false;
+      const saved = manual || savedCamera();
+      let selected = saved;
+      try {
+        if (!(await acquire(selected))) return;
+      } catch (error) {
+        if (!valid() || !selected || error.name === "NotAllowedError")
+          throw error;
+        selected = null;
+        if (!(await acquire())) return;
+      }
+      const devices = await cameras();
+      if (!valid()) return;
+      const main = preferredCamera(devices);
+      if (
+        !selected &&
+        main &&
+        main.deviceId !== stream.getVideoTracks()[0].getSettings().deviceId
+      ) {
+        release();
+        try {
+          if (!(await acquire(main.deviceId))) return;
+        } catch (error) {
+          if (!valid() || error.name === "NotAllowedError") throw error;
+          if (!(await acquire())) return;
+        }
+      }
+      const track = stream.getVideoTracks()[0];
+      const id = track.getSettings().deviceId || selected;
+      if (manual && id === manual) rememberCamera(id);
+      if (manual && id !== manual)
+        feedback("Objectif indisponible. Caméra par défaut utilisée.");
+      const menu = $("cameraChoice");
+      menu.replaceChildren(
+        ...devices.map(
+          (d, i) => new Option(d.label || "Caméra " + (i + 1), d.deviceId),
+        ),
       );
-      if (reader !== camera) camera.reset();
+      menu.value = id || "";
+      $("cameraLabel").hidden = devices.length < 2;
+      const caps = track.getCapabilities?.() ?? {};
+      if (caps.focusMode?.includes("continuous"))
+        await track
+          .applyConstraints({ advanced: [{ focusMode: "continuous" }] })
+          .catch(() => {});
+      if (!valid()) return;
+      if (caps.zoom?.max > caps.zoom?.min) {
+        const zoom = $("cameraZoom");
+        Object.assign(zoom, {
+          min: caps.zoom.min,
+          max: caps.zoom.max,
+          step: caps.zoom.step || 0.1,
+          value: track.getSettings().zoom ?? caps.zoom.min,
+        });
+        zoom.oninput = () =>
+          track
+            .applyConstraints({ advanced: [{ zoom: Number(zoom.value) }] })
+            .catch(() => {});
+        $("zoomLabel").hidden = false;
+      }
+      const camera = (reader = new BrowserMultiFormatReader());
+      $("video").hidden = false;
+      await camera.decodeFromStream(stream, "video", (r) => {
+        if (r && valid() && reader === camera) {
+          $("code").value = r.getText();
+          photo = "";
+          lookup();
+        }
+      });
     } catch {
       if (version === token) {
         stop();
         feedback("Caméra indisponible. Saisis le code manuellement.");
       }
     }
-  };
+  }
   const fields = ["name", "date", "zone", "code", "category", "qty"];
   $("form").onsubmit = (e) => {
     e.preventDefault();
